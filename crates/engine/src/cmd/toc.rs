@@ -21,7 +21,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Table of Contents…",
             ["Layout"],
             None,
-            "{style?: saved TOC style to start from (the other params override its settings; `entries`/`styles` may then be left out), entries: [{style, level?: 1 (1-9), entryStyle?: paragraph style of its entries (default \"TOC Level n\"), pageNumber?: \"after\"|\"before\"|\"none\", separator?: text between entry and number (default a tab), pageNumberStyle?: character style of the page number, separatorStyle?: character style of the separator, sort?: bool (Sort Entries in Alphabetical Order: among their siblings, each with the entries under it)}] | styles: [names] (levels 1, 2, …), title?: \"Contents\", titleStyle?: paragraph style of the title (default \"TOC Title\"), pageNumbers?: true, createBookmarks?: bool (generate PDF bookmarks; keeps the setting of the style, else of the table it regenerates, when omitted, which is off for a new table), replace?: true (regenerate in place the table of contents made from the same TOC style, or without `style` from no style: the one the selection is in, else the first; false, or no such table, makes a new frame), page?: 1-based page for a new frame (its margins), rect?: [x0,y0,x1,y1] (spread coords)} → {story, entries}",
+            "{style?: saved TOC style to start from (the other params override its settings; `entries`/`styles` may then be left out), entries: [{style, level?: 1 (1-9), entryStyle?: paragraph style of its entries (default \"TOC Level n\"), pageNumber?: \"after\"|\"before\"|\"none\", separator?: text between entry and number (default a tab), pageNumberStyle?: character style of the page number, separatorStyle?: character style of the separator, sort?: bool (Sort Entries in Alphabetical Order: among their siblings, each with the entries under it)}] | styles: [names] (levels 1, 2, …), title?: \"Contents\", titleStyle?: paragraph style of the title (default \"TOC Title\"), pageNumbers?: true, createBookmarks?: bool (generate PDF bookmarks; keeps the setting of the style, else of the table it regenerates, when omitted, which is off for a new table), replace?: true (regenerate in place the table of contents made from the same TOC style, or without `style` from no style: the one the selection is in, else the first; false, or no such table, makes a new frame), page?: 1-based page for a new frame (its margins; a page that already holds content gets a new page inserted in front of it, shifting the content), rect?: [x0,y0,x1,y1] (spread coords; refused when it lies over content)} → {story, entries, pageInserted}",
             has_doc,
             generate
         ),
@@ -522,9 +522,13 @@ fn generate(s: &mut Session, p: &Value) -> Result<Value> {
         // the selection; otherwise make a frame.
         let target =
             if replace { d.toc_at(sel).filter(|&i| d.tocs[i].style == style).or_else(|| d.tocs.iter().position(|t| t.style == style)) } else { None };
+        let mut inserted = false;
         let (story, width) = match target {
             Some(i) => (d.tocs[i].story, None),
             None => {
+                // Never over the manuscript: a page with content gets a new page in front of it.
+                let (page, new_page) = super::place_text_free_page_for(d, page, rect, "toc.generate")?;
+                inserted = new_page;
                 let (si, pi) = d.page_loc(page).ok_or_else(|| bad("toc.generate", format!("no page {}", page + 1)))?;
                 let r: Rect = rect.unwrap_or_else(|| d.spreads[si].pages[pi].margin_rect());
                 let layer = d.default_layer();
@@ -553,7 +557,7 @@ fn generate(s: &mut Session, p: &Value) -> Result<Value> {
             None => d.tocs.push(toc),
         }
         refresh_bookmarks(d);
-        Ok(json!({"story": story.0, "entries": n}))
+        Ok(json!({"story": story.0, "entries": n, "pageInserted": inserted}))
     })
 }
 

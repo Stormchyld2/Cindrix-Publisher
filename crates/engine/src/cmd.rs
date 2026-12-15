@@ -425,6 +425,7 @@ pub use paste_image::{IMAGE_EXTENSIONS, MAX_PASTED_PIXELS, PASTED_IMAGE_NAME, ch
 pub use paste_svg::is_svg_markup;
 pub(crate) use place_text::autoflow as place_text_autoflow;
 pub(crate) use place_text::flow_generated as place_text_flow_generated;
+pub(crate) use place_text::free_page_for as place_text_free_page_for;
 pub(crate) use place_text::trim_empty_tail as place_text_trim_empty_tail;
 
 /// Test-only commands: scaffolding the engine's own tests need, never in a shipped build or in another

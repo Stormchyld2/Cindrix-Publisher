@@ -133,3 +133,100 @@ fn an_index_longer_than_its_page_continues_onto_added_pages() {
     s.execute("index.update", &json!({})).unwrap();
     assert_eq!(pages(&s), n, "an up-to-date index adds no pages");
 }
+
+fn manuscript_from_page_one(headings: usize) -> (Session, u64) {
+    let dir = std::env::temp_dir().join(format!("designcraft-toc-front-{}-{headings}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("book.md");
+    let md: String = (1..=headings).map(|i| format!("# Chapter {i}\n\nBody text for chapter {i}. Lorem ipsum dolor sit amet, consectetur adipiscing elit.\n\n")).collect();
+    std::fs::write(&path, md).unwrap();
+    let mut s = Session::new();
+    s.execute("file.new", &json!({"pages": 1, "facingPages": false, "width": 400, "height": 500, "margins": 36})).unwrap();
+    // The manuscript starts on page 1, as in the stress document: nothing is free in front of it.
+    let r = s.execute("file.place", &json!({"path": path.to_string_lossy(), "autoflow": true})).unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+    (s, r["story"].as_u64().unwrap())
+}
+
+/// The pages holding frames of `story`, and the pages holding any other item.
+fn pages_of(s: &Session, story: u64) -> (Vec<usize>, Vec<usize>) {
+    let d = &s.doc().unwrap().doc;
+    let sid = designcraft_doc::StoryId(story);
+    let frames = d.story(sid).unwrap().frames.clone();
+    let mine: Vec<usize> = frames.iter().filter_map(|f| d.page_of_item(*f)).collect();
+    let others = d.spreads.iter().flat_map(|sp| sp.items.iter()).filter(|i| !frames.contains(&i.id)).filter_map(|i| d.page_of_item(i.id)).collect();
+    (mine, others)
+}
+
+#[test]
+fn a_table_of_contents_never_lands_over_the_manuscript() {
+    let (mut s, body) = manuscript_from_page_one(120);
+    let body_len = s.doc().unwrap().doc.story(designcraft_doc::StoryId(body)).unwrap().len();
+    let body_text = toc_text(&s, body);
+    let before = pages(&s);
+    let r = s.execute("toc.generate", &json!({"entries": [{"style": "Heading 1"}], "page": 1})).unwrap();
+    assert_eq!(r["pageInserted"], json!(true), "{r}");
+    let toc = r["story"].as_u64().unwrap();
+    let (toc_pages, others) = pages_of(&s, toc);
+    assert!(toc_pages.len() > 1 && toc_pages.contains(&0), "the contents start on the new first page: {toc_pages:?}");
+    assert!(toc_pages.iter().all(|p| !others.contains(p)), "a contents page also holds other content: {toc_pages:?} vs {others:?}");
+    // Nothing of the manuscript was lost or reordered, and nothing overset anywhere.
+    assert_eq!(toc_text(&s, body), body_text);
+    assert_eq!(s.doc().unwrap().doc.story(designcraft_doc::StoryId(body)).unwrap().len(), body_len);
+    assert!(pages(&s) > before);
+    let d = &s.doc().unwrap().doc;
+    for sid in [toc, body] {
+        assert!(designcraft_compose::compose_story(d, designcraft_doc::StoryId(sid), &Default::default()).overset_at.is_none());
+    }
+    // Page numbers listed are those the headings are on now, behind the contents.
+    let listed = s.execute("toc.entries", &json!({"entries": [{"style": "Heading 1"}]})).unwrap();
+    let first = listed.as_array().unwrap()[0]["page"].as_str().unwrap().parse::<usize>().unwrap();
+    assert_eq!(first, toc_pages.len() + 1, "the first heading is on the page after the contents");
+    let text = toc_text(&s, toc);
+    assert!(text.lines().nth(1).unwrap().ends_with(&first.to_string()), "{text:?}");
+
+    // Generated again, or updated, the same frames and pages are used.
+    let (n, frames) = (pages(&s), s.doc().unwrap().doc.story(designcraft_doc::StoryId(toc)).unwrap().frames.len());
+    for _ in 0..2 {
+        let r = s.execute("toc.generate", &json!({"entries": [{"style": "Heading 1"}], "page": 1})).unwrap();
+        assert_eq!(r["pageInserted"], json!(false), "{r}");
+        assert_eq!(r["story"].as_u64().unwrap(), toc);
+        s.execute("toc.update", &json!({})).unwrap();
+        assert_eq!(pages(&s), n, "repeating adds pages");
+        assert_eq!(s.doc().unwrap().doc.story(designcraft_doc::StoryId(toc)).unwrap().frames.len(), frames);
+        assert_eq!(s.doc().unwrap().doc.tocs.len(), 1);
+    }
+}
+
+#[test]
+fn a_chosen_rect_over_content_is_refused_and_a_free_page_is_used_as_it_is() {
+    let (mut s, _) = manuscript_from_page_one(10);
+    let before = (pages(&s), s.doc().unwrap().doc.tocs.len());
+    let e = s.execute("toc.generate", &json!({"entries": [{"style": "Heading 1"}], "page": 1, "rect": [40, 40, 300, 400]})).unwrap_err().to_string();
+    assert!(e.contains("lies over content") && e.contains("page 1"), "{e}");
+    assert_eq!((pages(&s), s.doc().unwrap().doc.tocs.len()), before, "a refused command changes nothing");
+    // An empty page is used without inserting one.
+    s.execute("layout.pages.insert", &json!({"count": 1})).unwrap();
+    let last = pages(&s);
+    let r = s.execute("toc.generate", &json!({"entries": [{"style": "Heading 1"}], "page": last})).unwrap();
+    assert_eq!(r["pageInserted"], json!(false), "{r}");
+}
+
+#[test]
+fn an_index_never_lands_over_the_manuscript_either() {
+    let mut s = Session::new();
+    s.execute("file.new", &json!({"pages": 1, "facingPages": false, "width": 400, "height": 500, "margins": 36})).unwrap();
+    let r = s.execute("frame.create", &json!({"rect": [40, 40, 360, 460], "content": "text", "text": "word ".repeat(50)})).unwrap();
+    let frame = designcraft_doc::ItemId(r["id"].as_u64().unwrap());
+    let story = s.doc().unwrap().doc.item(frame).unwrap().text_frame().unwrap().story;
+    s.execute("text.select", &json!({"story": story.0, "anchor": 0, "focus": 0})).unwrap();
+    s.execute("index.addReference", &json!({"topic": "Topic"})).unwrap();
+    let r = s.execute("index.generate", &json!({"page": 1})).unwrap();
+    assert_eq!(r["pageInserted"], json!(true), "{r}");
+    let (index_pages, others) = pages_of(&s, r["story"].as_u64().unwrap());
+    assert!(index_pages.iter().all(|p| !others.contains(p)), "{index_pages:?} vs {others:?}");
+    assert_eq!(pages(&s), 2);
+    let r = s.execute("index.generate", &json!({"page": 1})).unwrap();
+    assert_eq!(r["pageInserted"], json!(false), "regenerating reuses the index frame: {r}");
+    assert_eq!(pages(&s), 2);
+}

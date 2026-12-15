@@ -490,6 +490,32 @@ pub(crate) fn trim_empty_tail(d: &mut Document, sid: StoryId, anywhere: bool) ->
     removed
 }
 
+/// The page a new generated frame (a table of contents, an index) goes on, never over content:
+/// `page` itself when nothing is on it, else (no `rect` given) a new page inserted in front of it,
+/// which shifts the content that was there. A `rect` the caller chose is kept, and refused with
+/// the reason when it would lie over content. Returns the page and whether one was inserted.
+pub(crate) fn free_page_for(d: &mut Document, page: usize, rect: Option<designcraft_geom::Rect>, cmd: &str) -> Result<(usize, bool)> {
+    d.page_loc(page).ok_or_else(|| bad(cmd, format!("no page {}", page + 1)))?;
+    let on_page: Vec<designcraft_geom::Rect> =
+        d.spreads.iter().flat_map(|sp| sp.items.iter()).filter(|it| d.page_of_item(it.id) == Some(page)).map(|it| it.bounds()).collect();
+    if on_page.is_empty() {
+        return Ok((page, false));
+    }
+    if let Some(r) = rect {
+        let over = |b: &designcraft_geom::Rect| b.x0 < r.x1 && r.x0 < b.x1 && b.y0 < r.y1 && r.y0 < b.y1;
+        if on_page.iter().any(over) {
+            return Err(bad(
+                cmd,
+                format!("`rect` lies over content on page {}: omit `rect` to insert a new page in front of it, or choose an empty page", page + 1),
+            ));
+        }
+        return Ok((page, false));
+    }
+    let parent = d.page_loc(page).and_then(|(si, pi)| d.spreads[si].pages[pi].parent);
+    d.insert_pages(page.checked_sub(1), 1, parent)?;
+    Ok((page, true))
+}
+
 /// Bring the pages of a generated story (a table of contents, an index) in line with its text:
 /// drop the pages it no longer fills, then thread more frames onto pages added right after its
 /// last frame while it oversets. Returns the pages added and removed.

@@ -25,7 +25,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Generate Index…",
             ["Layout", "Index"],
             None,
-            "{title?: \"Index\", sectionHeadings?: true, runIn?: false, page?: 1-based page for a new frame, rect?: [x0,y0,x1,y1]} — replaces the existing index → {story, entries}",
+            "{title?: \"Index\", sectionHeadings?: true, runIn?: false, page?: 1-based page for a new frame (a page that already holds content gets a new page inserted in front of it, shifting the content), rect?: [x0,y0,x1,y1] (refused when it lies over content)} — replaces the existing index → {story, entries, pageInserted}",
             has_doc,
             generate
         ),
@@ -197,10 +197,14 @@ fn fill_index(s: &mut Session, spec: IndexSpec, new_frame: Option<(usize, Option
     let existing = d0.index.as_ref().map(|i| i.story).filter(|sid| d0.story(*sid).is_some());
     s.edit(|d, sel| {
         ensure_styles(d);
+        let mut inserted = false;
         let story = match existing {
             Some(sid) => sid,
             None => {
                 let (page, rect) = new_frame.unwrap_or((0, None));
+                // Never over the manuscript: a page with content gets a new page in front of it.
+                let (page, new_page) = super::place_text_free_page_for(d, page, rect, "index.generate")?;
+                inserted = new_page;
                 let (si, pi) = d.page_loc(page).ok_or_else(|| bad("index.generate", format!("no page {}", page + 1)))?;
                 let r: Rect = rect.unwrap_or_else(|| d.spreads[si].pages[pi].margin_rect());
                 let layer = d.default_layer();
@@ -236,7 +240,7 @@ fn fill_index(s: &mut Session, spec: IndexSpec, new_frame: Option<(usize, Option
             }
         }
         d.index = Some(IndexSpec { story, ..spec.clone() });
-        Ok(json!({"story": story.0, "entries": entries}))
+        Ok(json!({"story": story.0, "entries": entries, "pageInserted": inserted}))
     })
 }
 
