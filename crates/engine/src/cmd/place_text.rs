@@ -468,6 +468,38 @@ pub(crate) fn autoflow(d: &mut Document, sid: StoryId, max_pages: usize, cmd: &s
     Ok(added)
 }
 
+/// Drop the last pages of the story while all they hold is empty frames of story `sid`: those at
+/// the end of the document, or, with `anywhere`, the story's last page wherever it is. Returns the
+/// number of pages removed.
+pub(crate) fn trim_empty_tail(d: &mut Document, sid: StoryId, anywhere: bool) -> usize {
+    let mut removed = 0;
+    while let Some(story) = d.story(sid) {
+        let Some(&last) = story.frames.last() else { break };
+        let Some(page) = d.page_of_item(last) else { break };
+        let cs = designcraft_compose::compose_story(d, sid, &Default::default());
+        let on_page: Vec<_> = d.spreads.iter().flat_map(|sp| sp.items.iter()).map(|i| i.id).filter(|id| d.page_of_item(*id) == Some(page)).collect();
+        let empty = |id: &designcraft_doc::ItemId| story.frames.contains(id) && cs.frame(*id).is_none_or(|ft| ft.range.is_empty());
+        if (!anywhere && page + 1 != d.page_count()) || d.page_count() < 2 || !on_page.iter().all(empty) || on_page.len() >= story.frames.len() {
+            break;
+        }
+        if on_page.iter().any(|id| d.remove_item(*id).is_err()) || d.delete_pages(&[page]).is_err() {
+            break;
+        }
+        removed += 1;
+    }
+    removed
+}
+
+/// Bring the pages of a generated story (a table of contents, an index) in line with its text:
+/// drop the pages it no longer fills, then thread more frames onto pages added right after its
+/// last frame while it oversets. Returns the pages added and removed.
+pub(crate) fn flow_generated(d: &mut Document, sid: StoryId, cmd: &str) -> Result<(usize, usize)> {
+    let removed = trim_empty_tail(d, sid, true);
+    let overset = designcraft_compose::compose_story(d, sid, &Default::default()).overset_at.is_some();
+    let added = if overset { autoflow(d, sid, 2000, cmd, true)? } else { 0 };
+    Ok((added, removed))
+}
+
 /// How autoflow sets the frames of a page.
 #[derive(Clone, Copy)]
 struct Flow {

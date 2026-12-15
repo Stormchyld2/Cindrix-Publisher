@@ -41,7 +41,7 @@ pub fn specs() -> Vec<CommandSpec> {
                     let mut done = Vec::new();
                     for i in which {
                         let toc = d.tocs[i].clone();
-                        let n = fill(d, &toc, None)?;
+                        let n = fill_and_flow(d, &toc, None)?;
                         done.push(json!({"story": toc.story.0, "entries": n}));
                     }
                     let first = done.first().cloned().ok_or_else(|| bad("toc.update", "no table of contents"))?;
@@ -384,6 +384,24 @@ fn fill(d: &mut Document, toc: &Toc, width: Option<f64>) -> Result<usize> {
     Ok(found.len())
 }
 
+/// `fill`, then the pages the table needs: it continues onto pages added after its last frame
+/// while it oversets, and gives back pages it no longer fills. Page numbers depend on the pages
+/// that precede the headings, so the table is filled again until its page count settles.
+fn fill_and_flow(d: &mut Document, toc: &Toc, width: Option<f64>) -> Result<usize> {
+    let mut n = fill(d, toc, width)?;
+    for _ in 0..FLOW_PASSES {
+        let (added, removed) = super::place_text_flow_generated(d, toc.story, "toc.generate")?;
+        if added == 0 && removed == 0 {
+            break;
+        }
+        n = fill(d, toc, width)?;
+    }
+    Ok(n)
+}
+
+/// Fills of a table or index that follow a change in its page count (it converges in two or three).
+pub(crate) const FLOW_PASSES: usize = 6;
+
 /// Replace the generated PDF bookmarks with those of every table of contents that creates them,
 /// in the order of `Document::tocs`, where the first generated bookmark was.
 fn refresh_bookmarks(d: &mut Document) {
@@ -529,7 +547,7 @@ fn generate(s: &mut Session, p: &Value) -> Result<Value> {
             title_style: settings.title_style.clone(),
             create_bookmarks,
         };
-        let n = fill(d, &toc, width)?;
+        let n = fill_and_flow(d, &toc, width)?;
         match target {
             Some(i) => d.tocs[i] = toc,
             None => d.tocs.push(toc),

@@ -52,7 +52,7 @@ one place: [`ROADMAP.md`](ROADMAP.md). This register does not repeat them.
 | Version at baseline | 0.22.0 |
 | Cindrix changes to date | None to application source. Added `cindrix/` (four documents). `CLAUDE.md` gains one line, `@cindrix/GOVERNANCE.md`, so agents load these rules; `AGENTS.md` (marked "do not edit this copy") is untouched |
 | Upstream remote in the working clone | Not configured (PD-006) |
-| Unmerged upstream proposals tracked | PR #4248 book TOC and reordering; #4005 TOC and index flowing onto more pages; #3739 book PDF options; #4010 book right-side pagination; #4013 PDF TOC links. All open at 2026-12-15, none adopted |
+| Unmerged upstream proposals tracked | PR #4248 book TOC and reordering; #4005 TOC and index flowing onto more pages; #3739 book PDF options; #4010 book right-side pagination; #4013 PDF TOC links. All open at 2026-12-15, none adopted. #4005 was not taken: the Cindrix change (R2) reuses the engine's own `autoflow` and Smart Text Reflow trim, is about 150 lines and was written without reading the PR's code, so there is nothing to attribute; revisit if upstream merges #4005 and the two overlap |
 | Integration policy | No automatic merge. Adopt an upstream change only after it merges upstream, its benefit is shown against a registered finding, it is compatible with Cindrix changes and our tests pass |
 
 Upstream files touched by Cindrix work will be listed here at the time of the change, with the reason.

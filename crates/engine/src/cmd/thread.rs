@@ -23,6 +23,15 @@ pub fn specs() -> Vec<CommandSpec> {
             thread
         ),
         cmd!(
+            "text.repaginate",
+            "Repaginate Story",
+            [],
+            None,
+            "{story?, frame?, maxPages?: 2000} — brings the pages of a threaded story in line with its text after the text changed: when it no longer fits, threads a frame per column on the pages that follow and adds pages at the end of the document; when it shrank, removes the last pages that hold only empty frames of the story. The story is `story`, the story of `frame`, or that of the selected text frame. Nothing else on a page is removed. → {story, pagesAdded, pagesRemoved, overset}",
+            has_doc,
+            repaginate
+        ),
+        cmd!(
             "text.unthread",
             "Break Thread",
             [],
@@ -107,6 +116,29 @@ fn thread(s: &mut Session, p: &Value) -> Result<Value> {
         let pages = if autoflow { super::place_text_autoflow(d, sid, AUTOFLOW_MAX_PAGES, "text.thread", false)? } else { 0 };
         *sel = Selection::items(vec![joined]);
         Ok(json!({"story": sid.0, "from": from.0, "to": to.0, "overset": overset(d, sid), "pagesAdded": pages}))
+    })
+}
+
+fn repaginate(s: &mut Session, p: &Value) -> Result<Value> {
+    const CMD: &str = "text.repaginate";
+    let sid = match p.get("story").and_then(Value::as_u64) {
+        Some(n) => StoryId(n),
+        None => {
+            let frame = frame_param(s, p, CMD)?;
+            s.doc()?.doc.item(frame).and_then(|i| i.text_frame()).map(|t| t.story).ok_or_else(|| bad(CMD, "no story"))?
+        }
+    };
+    if s.doc()?.doc.story(sid).is_none() {
+        return Err(bad(CMD, format!("no story {}", sid.0)));
+    }
+    let max = match p.get("maxPages") {
+        None | Some(Value::Null) => AUTOFLOW_MAX_PAGES,
+        Some(v) => v.as_u64().filter(|n| (1..=100_000).contains(n)).ok_or_else(|| bad(CMD, "`maxPages` is a number from 1 to 100000"))? as usize,
+    };
+    s.edit(|d, _| {
+        let added = if overset(d, sid) { super::place_text_autoflow(d, sid, max, CMD, false)? } else { 0 };
+        let removed = if added == 0 { super::place_text_trim_empty_tail(d, sid, false) } else { 0 };
+        Ok(json!({"story": sid.0, "pagesAdded": added, "pagesRemoved": removed, "overset": overset(d, sid)}))
     })
 }
 

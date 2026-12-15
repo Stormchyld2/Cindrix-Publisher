@@ -1100,21 +1100,7 @@ impl Session {
                 return;
             }
         } else {
-            // Drop the last pages while all they hold is empty frames of the story.
-            while let Some(story) = d.story(sid) {
-                let Some(&last) = story.frames.last() else { break };
-                let Some(page) = d.page_of_item(last) else { break };
-                let cs = designcraft_compose::compose_story(&d, sid, &Default::default());
-                let on_page: Vec<_> =
-                    d.spreads.iter().flat_map(|sp| sp.items.iter()).map(|i| i.id).filter(|id| d.page_of_item(*id) == Some(page)).collect();
-                let empty = |id: &designcraft_doc::ItemId| story.frames.contains(id) && cs.frame(*id).is_none_or(|ft| ft.range.is_empty());
-                if page + 1 != d.page_count() || d.page_count() < 2 || !on_page.iter().all(empty) || on_page.len() >= story.frames.len() {
-                    break;
-                }
-                if on_page.iter().any(|id| d.remove_item(*id).is_err()) || d.delete_pages(&[page]).is_err() {
-                    break;
-                }
-            }
+            cmd::place_text_trim_empty_tail(&mut d, sid, false);
         }
         if let Some(st) = self.active_mut() {
             st.doc = Arc::new(d);

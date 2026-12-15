@@ -123,10 +123,10 @@ fn keep_filled_levels(levels: Vec<String>, sort: &[String]) -> (Vec<String>, Vec
 }
 
 /// Every page reference with its page span.
-fn resolve(s: &Session, d: &Document, skip: Option<StoryId>) -> Vec<(StoryId, usize, Resolved)> {
+fn resolve(cache: &designcraft_compose::Cache, d: &Document, skip: Option<StoryId>) -> Vec<(StoryId, usize, Resolved)> {
     let mut out = Vec::new();
     for st in d.stories.values().filter(|st| !st.index_refs.is_empty() && Some(st.id) != skip) {
-        let cs = s.cache.get(d, st.id, None);
+        let cs = cache.get(d, st.id, None);
         let page = |pos: usize| designcraft_compose::vars::page_of(d, &cs, pos);
         for ((pos, _), r) in st.text.match_indices(INDEX_MARK).zip(&st.index_refs) {
             let start = page(pos);
@@ -153,7 +153,7 @@ fn resolve(s: &Session, d: &Document, skip: Option<StoryId>) -> Vec<(StoryId, us
 
 fn list(s: &mut Session, _: &Value) -> Result<Value> {
     let d = s.doc()?.doc.clone();
-    let rs = resolve(s, &d, None);
+    let rs = resolve(&s.cache, &d, None);
     Ok(Value::Array(
         rs.into_iter()
             .map(|(sid, pos, r)| json!({"story": sid.0, "pos": pos, "topics": r.r.topics, "sort": r.r.sort, "range": r.r.range, "page": r.pages.map(|p| d.page_name(p.0))}))
@@ -195,9 +195,6 @@ fn ensure_styles(d: &mut Document) {
 fn fill_index(s: &mut Session, spec: IndexSpec, new_frame: Option<(usize, Option<Rect>)>) -> Result<Value> {
     let d0 = s.doc()?.doc.clone();
     let existing = d0.index.as_ref().map(|i| i.story).filter(|sid| d0.story(*sid).is_some());
-    let refs = resolve(s, &d0, existing);
-    let resolved: Vec<Resolved> = refs.into_iter().map(|(_, _, r)| r).collect();
-    let paras = designcraft_doc::index::build(&spec, &resolved, &|p| d0.page_name(p));
     s.edit(|d, sel| {
         ensure_styles(d);
         let story = match existing {
@@ -212,20 +209,34 @@ fn fill_index(s: &mut Session, spec: IndexSpec, new_frame: Option<(usize, Option
                 sid
             }
         };
-        let text = paras.iter().map(|(_, t)| t.as_str()).collect::<Vec<_>>().join("\n");
-        {
-            let st = d.story_mut(story).ok_or(designcraft_doc::DocError::NoStory(story))?;
-            let len = st.len();
-            st.replace(0..len, &text);
-            for (pi, r) in st.para_ranges().into_iter().enumerate() {
-                if let Some((name, _)) = paras.get(pi) {
-                    st.format_paras(r.start..r.start, |f| *f = ParaFormat { style: name.clone(), ..Default::default() });
+        // The index continues onto pages added after its last frame, and gives back pages it no
+        // longer fills. The page numbers it lists depend on the pages before the text, so it is
+        // filled again until its page count settles.
+        let mut entries = 0;
+        for _ in 0..super::toc::FLOW_PASSES {
+            let refs = resolve(&designcraft_compose::Cache::new(), d, Some(story));
+            let resolved: Vec<Resolved> = refs.into_iter().map(|(_, _, r)| r).collect();
+            let paras = designcraft_doc::index::build(&spec, &resolved, &|p| d.page_name(p));
+            let text = paras.iter().map(|(_, t)| t.as_str()).collect::<Vec<_>>().join("\n");
+            {
+                let st = d.story_mut(story).ok_or(designcraft_doc::DocError::NoStory(story))?;
+                let len = st.len();
+                st.replace(0..len, &text);
+                for (pi, r) in st.para_ranges().into_iter().enumerate() {
+                    if let Some((name, _)) = paras.get(pi) {
+                        st.format_paras(r.start..r.start, |f| *f = ParaFormat { style: name.clone(), ..Default::default() });
+                    }
                 }
             }
+            d.prune_story_text_ranges(story);
+            entries = paras.iter().filter(|(s, _)| s.starts_with("Index Level")).count();
+            let (added, removed) = super::place_text_flow_generated(d, story, "index.generate")?;
+            if added == 0 && removed == 0 {
+                break;
+            }
         }
-        d.prune_story_text_ranges(story);
         d.index = Some(IndexSpec { story, ..spec.clone() });
-        Ok(json!({"story": story.0, "entries": paras.iter().filter(|(s, _)| s.starts_with("Index Level")).count()}))
+        Ok(json!({"story": story.0, "entries": entries}))
     })
 }
 

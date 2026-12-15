@@ -28,7 +28,7 @@ Effort is focused days for one developer, estimated 2026-12-15.
 | WP | Package | Depends on | Effort | Status | Acceptance |
 |---|---|---|---|---|---|
 | R1 | Export safeguards (D-01, D-09) | none | 1 | **done**: `onOverset: "refuse"` on PDF, PowerPoint, image, batch and book exports, with tests. Making refuse the default of export profiles moves to A6 | A refused export writes nothing and names the pages; the default still warns; book and batch exports honour the policy |
-| R2 | Pagination reliability and TOC/index overflow (D-02, D-03) | R1 | 1.5 | next | An autoflowed story can be repaginated by one command; TOC and index flow onto added pages; a 447-page stress document passes with no overset |
+| R2 | Pagination reliability and TOC/index overflow (D-02, D-03) | R1 | 1.5 | **done** (book-level TOC/index across chapter files is A3/A5) | An autoflowed story can be repaginated by one command; TOC and index flow onto added pages; a 447-page stress document passes with no overset |
 | R3 | Imported font and style mapping (D-04) | none | 0.5 | next | Placing Markdown or Word text into a themed document produces no missing-font preflight error |
 | R4 | `.dcbook` portability (D-05) | none | 0.5 | next | A book stores chapter paths relative to itself; moving the folder keeps it working; test added |
 | R5 | Reference integrity (D-07) | R2 | 1 | waiting | Preflight reports stale TOC and index and unresolved cross-references with page or object; update commands fix them |
@@ -72,6 +72,7 @@ Remaining effort: about 29 focused days if every package goes to plan. The first
 | WP | Evidence |
 |---|---|
 | R1 | 2026-12-15: three new integration tests (`crates/engine/tests/it/export_overset_policy.rs`) pass; the 148 integration tests and 168 engine library tests filtered on export, preflight, overset and warn pass. Real-document run (debug CLI, Linux): the 447-page stress document with 15,695 characters overset, `file.exportPdf {onOverset:"refuse"}` fails naming page 447 and the frame, and no file is written. `cargo clippy --locked -p designcraft-engine --all-targets -- -D warnings` clean. Book and batch refusal covered by `batch_and_book_exports_honour_the_policy`; 149 integration tests pass. Not run: `cargo xtask assets`, wasm and Windows builds |
+| R2 | 2026-12-15: new command `text.repaginate` (grows and shrinks a flowed story); `toc.generate`, `toc.update`, `index.generate` and `index.update` continue onto pages added after the table and give pages back, refilling until page numbers settle. Tests in `crates/engine/tests/it/repaginate.rs` (3). Engine: 1750 lib and 152 integration tests pass, clippy `-D warnings` clean, `cargo xtask layers` OK. Real document (debug CLI, Linux): the 447-page stress manuscript with a 201-entry TOC went to 452 pages, no overset, PDF exported under `onOverset: refuse` with no warnings (before: 6,556 characters of the TOC dropped). Not run: GUI behaviour of the new pages on Windows, a 500-page index |
 
 ## 4. Author's Windows tests (record results here; work continues meanwhile)
 
