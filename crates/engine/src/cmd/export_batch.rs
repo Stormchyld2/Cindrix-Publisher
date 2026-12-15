@@ -169,7 +169,7 @@ pub fn builtin_presets() -> Vec<ExportPreset> {
 pub fn specs() -> Vec<CommandSpec> {
     vec![
         cmd!(noundo "file.exportBatch", "Export Layouts and Versions…", ["File"], None,
-            "{job?: {layouts?: [layout names] (default all), combine?: bool (PDF: all the layouts in one file), fileName?: \"{document} - {layout}\" (also {version}, {date}), versions: [{name, format: pdf|png|jpeg, bleed?, marks?: {crop?, bleed?, pageInfo?}, standard?: none|x4|a2b, spreads?, compressImages?, ppi?: 150, quality?: 85}], folders?: bool (default true: a folder per version)}, preset?: name (instead of or under `job`), dir?: folder to write into, dryRun?: bool (list the files only), date?: \"YYYY-MM-DD\" (for {date})} → {files: [{path, version, layout, pages, bytes, base64? (no dir)}], warnings}",
+            "{job?: {layouts?: [layout names] (default all), combine?: bool (PDF: all the layouts in one file), fileName?: \"{document} - {layout}\" (also {version}, {date}), versions: [{name, format: pdf|png|jpeg, bleed?, marks?: {crop?, bleed?, pageInfo?}, standard?: none|x4|a2b, spreads?, compressImages?, ppi?: 150, quality?: 85}], folders?: bool (default true: a folder per version)}, preset?: name (instead of or under `job`), dir?: folder to write into, dryRun?: bool (list the files only), onOverset?: \"warn\"|\"refuse\" (default warn; refuse: write no file and fail if text would be left out), date?: \"YYYY-MM-DD\" (for {date})} → {files: [{path, version, layout, pages, bytes, base64? (no dir)}], warnings}",
             has_doc, export_batch),
         cmd!(query "file.exportPresets", "Export Presets", [], None,
             "{} → {presets: [{name, job, builtIn}], versions: [the ready-made versions]}", super::always, |s, _| {
@@ -440,6 +440,16 @@ fn export_batch(s: &mut Session, p: &Value) -> Result<Value> {
     let dir = str_param(p, "dir").map(str::to_string);
     let planned = plan(s, &job, &date)?;
     let dry = p.get("dryRun").and_then(Value::as_bool).unwrap_or(false);
+    // Refused before any file is written, so a refused job leaves nothing partly done.
+    if !dry && super::preflight::refuses_overset(ID, p)? {
+        let mut pages: Vec<usize> = planned.iter().flat_map(|f| f.pages.iter().copied()).collect();
+        pages.sort_unstable();
+        pages.dedup();
+        let left_out = super::preflight::overset_warnings(s, Some(&pages));
+        if !left_out.is_empty() {
+            return Err(bad(ID, format!("export refused, text would be left out of the files (onOverset: refuse): {}", left_out.join("; "))));
+        }
+    }
     let mut files = Vec::with_capacity(planned.len());
     let mut warnings: Vec<String> = Vec::new();
     let mut inline = 0usize;

@@ -541,7 +541,7 @@ pub fn specs() -> Vec<CommandSpec> {
             let chapters: Vec<String> = { let _ = b; Vec::new() };
             Ok(json!({"chapters": chapters}))
         }),
-        cmd!(noundo "book.exportPdf", "Export Book to PDF…", [], None, "{path?} — every document in order as one PDF → {path, bytes, pages} (no path: {base64, …})", has_book, |s, p| {
+        cmd!(noundo "book.exportPdf", "Export Book to PDF…", [], None, "{path?, onOverset?: \"warn\"|\"refuse\" (default warn; refuse: write nothing and fail if a chapter's text would be left out)} — every document in order as one PDF → {path, bytes, pages, warnings} (no path: {base64, …})", has_book, |s, p| {
             let b = s.book.clone().ok_or_else(no_book)?;
             // The same cap the staged updates use, which this path never applied, plus a budget
             // for what it holds: every chapter's whole PDF is kept in memory to be merged, so a
@@ -550,13 +550,22 @@ pub fn specs() -> Vec<CommandSpec> {
             if b.documents.len() > MAX_BATCH_CHAPTERS {
                 return Err(bad("book.exportPdf", format!("a book export supports at most {MAX_BATCH_CHAPTERS} chapters")));
             }
+            let refuse = super::preflight::refuses_overset("book.exportPdf", p)?;
             let mut held = 0usize;
             let mut parts = Vec::new();
+            let mut left_out: Vec<String> = Vec::new();
             for path in &chapters(&b)? {
                 let mut d = load(path)?;
                 // The chapter's own fonts, for this export (skipped font files are logged).
                 let _fonts = super::file::load_document_fonts(&mut d, path).0;
                 let cache = designcraft_compose::Cache::new();
+                // Text a chapter has no room for is not in the book's PDF.
+                for w in super::preflight::overset_warnings_in(&d, &cache, None) {
+                    left_out.push(format!("{path}: {w}"));
+                }
+                if refuse && !left_out.is_empty() {
+                    return Err(bad("book.exportPdf", format!("export refused, text would be left out of the file (onOverset: refuse): {}", left_out.join("; "))));
+                }
                 let r = designcraft_pdf::export_pdf_with_report(&super::interchange::with_pdf_boxes(&d), &cache, &designcraft_pdf::PdfOptions::default()).map_err(|e| EngineError::Other(e.to_string()))?;
                 // Every page's size from one opening of the chapter's PDF (not one per page).
                 let sizes: Vec<(f32, f32)> =
@@ -579,9 +588,9 @@ pub fn specs() -> Vec<CommandSpec> {
                 Some(path) => {
                     #[cfg(not(target_arch = "wasm32"))]
                     crate::io::write_file(path, &bytes).map_err(EngineError::Other)?;
-                    Ok(json!({"path": path, "bytes": bytes.len(), "pages": pages}))
+                    Ok(json!({"path": path, "bytes": bytes.len(), "pages": pages, "warnings": left_out}))
                 }
-                None => Ok(json!({"base64": super::file::base64_encode(&bytes), "bytes": bytes.len(), "pages": pages})),
+                None => Ok(json!({"base64": super::file::base64_encode(&bytes), "bytes": bytes.len(), "pages": pages, "warnings": left_out})),
             }
         }),
     ]

@@ -27,7 +27,7 @@ Effort is focused days for one developer, estimated 2026-12-15.
 
 | WP | Package | Depends on | Effort | Status | Acceptance |
 |---|---|---|---|---|---|
-| R1 | Export safeguards (D-01, D-09) | none | 1 | **in progress**: `onOverset: "refuse"` implemented for PDF, PowerPoint and PNG/JPEG exports with tests. Open: book export, batch export, profile default | A refused export writes nothing and names the pages; the default still warns; book and batch exports honour the policy; export profiles default to refuse |
+| R1 | Export safeguards (D-01, D-09) | none | 1 | **done**: `onOverset: "refuse"` on PDF, PowerPoint, image, batch and book exports, with tests. Making refuse the default of export profiles moves to A6 | A refused export writes nothing and names the pages; the default still warns; book and batch exports honour the policy |
 | R2 | Pagination reliability and TOC/index overflow (D-02, D-03) | R1 | 1.5 | next | An autoflowed story can be repaginated by one command; TOC and index flow onto added pages; a 447-page stress document passes with no overset |
 | R3 | Imported font and style mapping (D-04) | none | 0.5 | next | Placing Markdown or Word text into a themed document produces no missing-font preflight error |
 | R4 | `.dcbook` portability (D-05) | none | 0.5 | next | A book stores chapter paths relative to itself; moving the folder keeps it working; test added |
@@ -43,7 +43,7 @@ Effort is focused days for one developer, estimated 2026-12-15.
 | A3 | Automatic assembly: ordered chapters into a primary text frame with theme styles and parents, front and back matter, chapter openers, columns, tables, figures, callouts, TOC and index, continuous numbering | R2, R3, A1, A2 | 3 | waiting | Acceptance B, C |
 | A4 | Manuscript revision: detect changed content, apply to the live story, keep frames, art and overrides, report conflicts before replacing hand-edited text, repaginate | A3 | 3 | waiting | Acceptance G; no silent loss |
 | A5 | References: figure and table numbering, cross-reference integrity, footnote and endnote behaviour, running headers | R5, A3 | 1.5 | waiting | Acceptance C |
-| A6 | Preflight additions and configurable export profiles: commercial print, digital PDF, proofing, EPUB; printer specification data files; publication-wide validation | R1, R5 | 2 | waiting | Acceptance H once a specification is named (PD-007) |
+| A6 | Export profiles default to `onOverset: refuse`; preflight additions and configurable export profiles: commercial print, digital PDF, proofing, EPUB; printer specification data files; publication-wide validation | R1, R5 | 2 | waiting | Acceptance H once a specification is named (PD-007) |
 
 ### Phase three: interface and branding
 
@@ -71,7 +71,7 @@ Remaining effort: about 29 focused days if every package goes to plan. The first
 
 | WP | Evidence |
 |---|---|
-| R1 | 2026-12-15: three new integration tests (`crates/engine/tests/it/export_overset_policy.rs`) pass; the 148 integration tests and 168 engine library tests filtered on export, preflight, overset and warn pass. Real-document run (debug CLI, Linux): the 447-page stress document with 15,695 characters overset, `file.exportPdf {onOverset:"refuse"}` fails naming page 447 and the frame, and no file is written. `cargo clippy --locked -p designcraft-engine --all-targets -- -D warnings` clean. Not run: `cargo xtask assets`, wasm and Windows builds |
+| R1 | 2026-12-15: three new integration tests (`crates/engine/tests/it/export_overset_policy.rs`) pass; the 148 integration tests and 168 engine library tests filtered on export, preflight, overset and warn pass. Real-document run (debug CLI, Linux): the 447-page stress document with 15,695 characters overset, `file.exportPdf {onOverset:"refuse"}` fails naming page 447 and the frame, and no file is written. `cargo clippy --locked -p designcraft-engine --all-targets -- -D warnings` clean. Book and batch refusal covered by `batch_and_book_exports_honour_the_policy`; 149 integration tests pass. Not run: `cargo xtask assets`, wasm and Windows builds |
 
 ## 4. Author's Windows tests (record results here; work continues meanwhile)
 

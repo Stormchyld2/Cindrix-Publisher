@@ -51,3 +51,41 @@ fn refuse_does_not_block_text_that_fits_and_bad_values_are_rejected() {
     let _ = std::fs::remove_file(&path);
     assert!(s.execute("file.exportPdf", &json!({"onOverset": "ignore"})).is_err());
 }
+
+#[test]
+fn batch_and_book_exports_honour_the_policy() {
+    // Batch: refused before any file is written.
+    let mut s = session_with(OVERSET);
+    let dir = std::env::temp_dir().join(format!("designcraft-overset-batch-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let job = json!({"versions": [{"name": "Proof", "format": "pdf"}]});
+    let err = s
+        .execute("file.exportBatch", &json!({"job": job, "dir": dir.to_string_lossy(), "onOverset": "refuse"}))
+        .unwrap_err()
+        .to_string();
+    assert!(err.contains("do not fit"), "{err}");
+    assert!(!dir.exists(), "a refused batch wrote files");
+    let r = s.execute("file.exportBatch", &json!({"job": job, "dir": dir.to_string_lossy()})).unwrap();
+    assert!(!r["warnings"].as_array().unwrap().is_empty(), "the default still warns: {r}");
+    let _ = std::fs::remove_dir_all(&dir);
+
+    // Book: a chapter with overset text refuses the whole book and writes nothing.
+    let root = std::env::temp_dir().join(format!("designcraft-overset-book-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    let mut b = Session::new();
+    b.execute("book.new", &json!({"path": root.join("B.dcbook").to_string_lossy()})).unwrap();
+    for (name, text) in [("one", "Fits."), ("two", OVERSET)] {
+        let mut c = session_with(text);
+        c.execute("file.saveAs", &json!({"path": root.join(format!("{name}.designcraft")).to_string_lossy()})).unwrap();
+        b.execute("book.add", &json!({"path": root.join(format!("{name}.designcraft")).to_string_lossy()})).unwrap();
+    }
+    let out = root.join("book.pdf");
+    let err = b.execute("book.exportPdf", &json!({"path": out.to_string_lossy(), "onOverset": "refuse"})).unwrap_err().to_string();
+    assert!(err.contains("two.designcraft") && err.contains("do not fit"), "{err}");
+    assert!(!out.exists(), "a refused book export wrote a file");
+    let r = b.execute("book.exportPdf", &json!({"path": out.to_string_lossy()})).unwrap();
+    assert!(!r["warnings"].as_array().unwrap().is_empty(), "{r}");
+    assert!(out.exists());
+    let _ = std::fs::remove_dir_all(&root);
+}
