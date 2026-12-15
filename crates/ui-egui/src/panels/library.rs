@@ -262,6 +262,8 @@ fn book_framework(app: &mut DesignApp, ui: &mut egui::Ui) {
         Divider::horizontal().show(ui);
         for (i, d) in info["documents"].as_array().cloned().unwrap_or_default().iter().enumerate() {
             let path = d["path"].as_str().unwrap_or("").to_string();
+            // Opened by the file the book resolves it to: a stored path may be relative to the book.
+            let file = d["file"].as_str().unwrap_or(&path).to_string();
             let name = std::path::Path::new(&path).file_stem().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
             let (first, pages) = (d["firstPage"].as_u64().unwrap_or(1), d["pages"].as_u64().unwrap_or(0));
             Row::new().id_salt(("book_row", i)).fill_width().show(ui, |ui, _| {
@@ -277,7 +279,7 @@ fn book_framework(app: &mut DesignApp, ui: &mut egui::Ui) {
                     acts.push(BookAction::StyleSource(i));
                 }
                 if book_sdk_button(ui, book_id.with((i, &path, "open")), &book_row_name(&lang, "Open", &path, i), &name, false, None) {
-                    acts.push(BookAction::OpenDocument(path.clone()));
+                    acts.push(BookAction::OpenDocument(file.clone()));
                 }
                 Text::new(format!("{first}–{}", first + pages.saturating_sub(1)))
                     .role(TypeRole::Caption)

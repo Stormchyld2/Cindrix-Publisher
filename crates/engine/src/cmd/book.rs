@@ -52,6 +52,24 @@ fn chapter(b: &Book, path: &str) -> Result<String> {
         .map_err(|why| EngineError::Other(format!("{path}: {why}")))
 }
 
+/// Whether the document at `path` is one of the book's chapters, whichever way the book stores it.
+pub(crate) fn holds_document(b: &Book, path: &str) -> bool {
+    let same = |a: &str| std::path::Path::new(a) == std::path::Path::new(path);
+    b.documents.iter().any(|d| same(d) || chapter(b, d).is_ok_and(|resolved| same(&resolved)))
+}
+
+/// How a chapter at `resolved` (as [`chapter`] gives it) is stored in the book: a path relative to
+/// the book's folder, with `/` separators, when the chapter is under that folder, so the book and
+/// its chapters can be moved or copied together; otherwise as given.
+fn stored_chapter(b: &Book, resolved: &str, given: &str) -> String {
+    let folder = chapter(b, "-").ok().and_then(|p| std::path::Path::new(&p).parent().map(std::path::Path::to_path_buf));
+    let relative = folder.and_then(|f| std::path::Path::new(resolved).strip_prefix(f).ok().map(std::path::Path::to_path_buf));
+    match relative {
+        Some(r) if !r.as_os_str().is_empty() => r.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect::<Vec<_>>().join("/"),
+        _ => given.to_string(),
+    }
+}
+
 /// Indices of the chapters whose file is not under the book's own folder.
 ///
 /// A book names its chapters by path, and `book.paginate` and `book.syncStyles` write numbering
@@ -465,10 +483,13 @@ pub fn specs() -> Vec<CommandSpec> {
             s.book = None;
             ok()
         }),
-        cmd!(noundo "book.add", "Add Document", [], None, "{path, at?: index}", has_book, |s, p| {
+        cmd!(noundo "book.add", "Add Document", [], None, "{path, at?: index} — a chapter under the book's folder is stored relative to the book (with `/`), so the folder can be moved; a relative `path` is taken from the book's folder", has_book, |s, p| {
             let path = str_param(p, "path").ok_or_else(|| bad("book.add", "`path` required"))?.to_string();
-            load(&path)?;
             let mut b = s.book.as_ref().ok_or_else(no_book)?.clone();
+            // A relative `path` is the book's, as it is for every chapter, not the working directory's.
+            let resolved = chapter(&b, &path)?;
+            load(&resolved)?;
+            let path = stored_chapter(&b, &resolved, &path);
             let at = p.get("at").and_then(Value::as_u64).map_or(b.documents.len(), |i| (i as usize).min(b.documents.len()));
             // Keep a valid existing source attached to its chapter when inserting before it.
             let shift_source = b.style_source < b.documents.len() && at <= b.style_source;
@@ -508,13 +529,14 @@ pub fn specs() -> Vec<CommandSpec> {
             s.book = Some(b);
             ok()
         }),
-        cmd!(query "book.list", "Book", [], None, "{} → {path, styleSource, documents: [{path, pages, firstPage}]}", has_book, |s, _| {
+        cmd!(query "book.list", "Book", [], None, "{} → {path, styleSource, documents: [{path (as the book stores it), file (the chapter's file, resolved against the book), pages, firstPage}]}", has_book, |s, _| {
             let b = s.book.as_ref().ok_or_else(no_book)?;
             let mut first = 1usize;
             let mut docs = Vec::new();
             for p in &b.documents {
                 let pages = chapter(b, p).and_then(|p| load(&p)).map(|d| d.page_count()).unwrap_or(0);
-                docs.push(json!({"path": p, "pages": pages, "firstPage": first}));
+                let file = chapter(b, p).unwrap_or_else(|_| p.clone());
+                docs.push(json!({"path": p, "file": file, "pages": pages, "firstPage": first}));
                 first = first.saturating_add(pages);
             }
             Ok(json!({"path": b.path, "styleSource": b.style_source, "documents": docs}))
@@ -780,6 +802,40 @@ mod tests {
         }
     }
 
+    /// A book and its chapters moved together still work: chapters under the book's folder are
+    /// stored relative to the book (with `/`), a relative path given to `book.add` is the book's
+    /// not the working directory's, and a chapter elsewhere keeps the path it was given (BK-04).
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn a_book_with_its_chapters_can_be_moved_to_another_folder() {
+        let root = std::env::temp_dir().join(format!("dc-book-portable-{}", std::process::id()));
+        let (one, two) = (root.join("one"), root.join("two"));
+        std::fs::create_dir_all(one.join("chapters")).unwrap();
+        let mut s = Session::new();
+        s.execute("book.new", &json!({"path": one.join("Guide.dcbook").to_string_lossy()})).unwrap();
+        for name in ["chapters/a.designcraft", "b.designcraft"] {
+            s.execute("file.new", &json!({})).unwrap();
+            s.execute("file.saveAs", &json!({"path": one.join(name).to_string_lossy()})).unwrap();
+            s.execute("file.close", &json!({})).unwrap();
+        }
+        s.execute("book.add", &json!({"path": one.join("chapters/a.designcraft").to_string_lossy()})).unwrap();
+        // Relative to the book's folder, not the working directory.
+        s.execute("book.add", &json!({"path": "b.designcraft"})).unwrap();
+        let stored = s.book.as_ref().unwrap().documents.clone();
+        assert_eq!(stored, vec!["chapters/a.designcraft".to_string(), "b.designcraft".to_string()]);
+        assert!(std::fs::read_to_string(one.join("Guide.dcbook")).unwrap().contains("chapters/a.designcraft"));
+        assert!(s.execute("book.add", &json!({"path": "missing.designcraft"})).is_err());
+
+        // Move the whole folder: the book still finds both chapters.
+        std::fs::rename(&one, &two).unwrap();
+        let mut moved = Session::new();
+        moved.execute("book.open", &json!({"path": two.join("Guide.dcbook").to_string_lossy()})).unwrap();
+        let l = moved.execute("book.list", &json!({})).unwrap();
+        assert!(l["documents"].as_array().unwrap().iter().all(|d| d["pages"].as_u64().unwrap() > 0), "{l}");
+        assert!(moved.execute("book.outsideFolder", &json!({})).unwrap()["chapters"].as_array().unwrap().is_empty());
+        std::fs::remove_dir_all(&root).ok();
+    }
+
     #[cfg(not(target_arch = "wasm32"))]
     #[test]
     fn adding_a_chapter_keeps_the_existing_style_source() {
@@ -795,7 +851,8 @@ mod tests {
             (&chapters[..], 1, 1, 2, Some("b.designcraft")),
             (&chapters[..], 1, 2, 1, Some("b.designcraft")),
             (&chapters[..], 1, 3, 1, Some("b.designcraft")),
-            (&[][..], 0, 0, 0, Some(inserted)),
+            // An absolute path to a chapter in the book's folder is stored relative to the book (BK-04).
+            (&[][..], 0, 0, 0, Some("inserted.designcraft")),
             (&chapters[..], 3, 0, 3, Some("c.designcraft")),
             (&chapters[..], usize::MAX, 0, usize::MAX, None),
         ] {
