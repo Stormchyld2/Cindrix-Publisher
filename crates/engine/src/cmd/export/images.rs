@@ -153,7 +153,7 @@ fn export_images(s: &mut Session, p: &Value, id: &str, kind: Kind) -> Result<Val
         ..Default::default()
     };
     let shown: Vec<usize> = targets.iter().flat_map(|t| t.pages.iter().copied()).collect();
-    let mut warnings = crate::cmd::preflight::overset_warnings(s, Some(&shown));
+    let mut warnings = crate::cmd::preflight::overset_guard(s, id, p, Some(&shown))?;
     warnings.extend(crate::cmd::preflight::missing_glyph_warnings(s, Some(&shown)));
 
     let mut renderer = designcraft_render::Renderer::new();

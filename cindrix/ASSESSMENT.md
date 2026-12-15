@@ -255,24 +255,9 @@ read-only fetch). None is merged, so none is adopted. Recommend re-checking when
 | Issue #3847 | Smart document templates with named editable fields | TH-xx | Future upstream template concept. Watch; do not wait for it |
 | Issues #2386, #3980 | Large-book GUI performance | BK-12, U-03 | Test on Windows before relying on chapter books |
 
-## 10. Roadmap, effort and sequence
+## 10. Roadmap
 
-Planning target from the directive: about 5 to 7 focused days. Realistic estimate below; the packages are the
-directive's ten, consolidated because single-document assembly removes most book-wide work.
-
-| # | Package (consolidates) | Content | Effort (focused days) | Depends on |
-|---|---|---|---|---|
-| 1 | Foundation and governance | This work | Done | none |
-| 2 | Upstream verification on Windows | Windows CI build and CLI test run, GUI smoke test (U-03), `cargo xtask` gates | 0.5 to 1 | PD-008 |
-| 3 | Theme and publication core (directive 4, 5) | `theme.*`, `publication.*`, manifests, create-from-theme, save-as-theme, BK-04 repair, snapshot | 2 to 3 | PD-002, PD-003 |
-| 4 | Assembly (directive 6, 7 in part) | Manifest to document: primary frame, styleMap, fonts (MS-04), matter, chapter openers, TOC and index iteration, reflow | 2 to 3 | 3, U-02 |
-| 5 | Revision-safe regeneration | `revise` (U-01) | 2 to 3 | 4 |
-| 6 | Preflight and export safety (8, 9 in part) | PB-02, PB-04, PB-05 | 1 to 1.5 | PD-007 for print |
-| 7 | Branding, offline, Windows distribution (3, 9) | BR-01, BR-02, DS-01, DS-02 | 1 to 1.5 | PD-001, PD-004, PD-005, PD-008 |
-| 8 | Integrated acceptance A to J (10) | Test publications, stress 500 pages, Windows clean-machine run | 1.5 to 2 | all |
-
-Total about 10 to 15 focused days. The 5 to 7 day target is achievable for acceptance A, B, E, F and I if packages
-3 and 4 go smoothly and Windows behaves; G, H and J are the realistic risks (U-01, PD-007, U-03).
+Superseded by [`ROADMAP.md`](ROADMAP.md), the single authoritative roadmap and work-package register.
 
 ## 11. Genuine blockers
 

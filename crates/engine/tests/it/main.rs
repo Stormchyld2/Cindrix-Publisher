@@ -9,6 +9,7 @@ mod close_retention;
 mod collection_state_atomicity;
 mod combined_close_glyph;
 mod distribute_locks;
+mod export_overset_policy;
 mod export_page_input;
 mod find_footnotes;
 mod insert_pages_bounds;

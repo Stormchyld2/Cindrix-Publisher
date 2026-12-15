@@ -198,7 +198,7 @@ pub(super) fn export_pdf(s: &mut Session, p: &Value) -> Result<Value> {
     // is widened to the spreads it touches before the warnings are collected (noted in review).
     let opts = options(p, s.doc()?.doc.page_count())?;
     let warn_pages = opts.pages.as_deref().map(|pages| if opts.spreads { with_their_spreads(s, pages) } else { pages.to_vec() });
-    r.warnings.extend(crate::cmd::preflight::overset_warnings(s, warn_pages.as_deref()));
+    r.warnings.extend(crate::cmd::preflight::overset_guard(s, "file.exportPdf", p, warn_pages.as_deref())?);
     // Characters drawn as the font's missing-glyph box are in the file as boxes (#3339).
     r.warnings.extend(crate::cmd::preflight::missing_glyph_warnings(s, warn_pages.as_deref()));
     match str_param(p, "path") {

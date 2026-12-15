@@ -1,0 +1,89 @@
+# Cindrix Publisher: development roadmap and work-package register
+
+The one authoritative roadmap. It is a working document: update status and evidence in place as work lands, never
+as a separate report. Decisions are in `REGISTERS.md` (AD-nnn); capability findings and IDs (BK-, MS-, PB- ...) are
+in `ASSESSMENT.md`. Every package traces to a demonstrated deficiency (D-nn) or an approved requirement (AD-nnn).
+
+Status: `done` verified and committed; `in progress`; `next`; `waiting` (dependency); `blocked` (genuine blocker).
+Effort is focused days for one developer, estimated 2026-12-15.
+
+## 1. Known deficiencies (from the assessment)
+
+| ID | Deficiency | Evidence | Package |
+|---|---|---|---|
+| D-01 | Production exports write the file and drop overset text with only a warning | R4, R6 | R1 |
+| D-02 | Text inserted into an autoflowed story does not repaginate; only a primary text frame does | R6, R7 | R2 |
+| D-03 | TOC and index stay in one frame and overflow | R3 | R2 |
+| D-04 | Markdown and Word import brings Word-default fonts (Aptos) that are not installed | R2 | R3 |
+| D-05 | `.dcbook` chapter paths are validated against the working directory and stored as given | R8 | R4 |
+| D-06 | Linked-text update and re-placement replace local edits | S | A4 |
+| D-07 | No check that references are current after content changes | S | R5 |
+| D-08 | Upstream-reported Windows defects: copy and paste, context menus, Smart Text Reflow leaving undeletable pages (gaps 0 and 1) | D | R6 |
+| D-09 | Book export has no overset check, and batch export is warn-only | S | R1 |
+
+## 2. Work packages, dependency order
+
+### Phase one: repair
+
+| WP | Package | Depends on | Effort | Status | Acceptance |
+|---|---|---|---|---|---|
+| R1 | Export safeguards (D-01, D-09) | none | 1 | **in progress**: `onOverset: "refuse"` implemented for PDF, PowerPoint and PNG/JPEG exports with tests. Open: book export, batch export, profile default | A refused export writes nothing and names the pages; the default still warns; book and batch exports honour the policy; export profiles default to refuse |
+| R2 | Pagination reliability and TOC/index overflow (D-02, D-03) | R1 | 1.5 | next | An autoflowed story can be repaginated by one command; TOC and index flow onto added pages; a 447-page stress document passes with no overset |
+| R3 | Imported font and style mapping (D-04) | none | 0.5 | next | Placing Markdown or Word text into a themed document produces no missing-font preflight error |
+| R4 | `.dcbook` portability (D-05) | none | 0.5 | next | A book stores chapter paths relative to itself; moving the folder keeps it working; test added |
+| R5 | Reference integrity (D-07) | R2 | 1 | waiting | Preflight reports stale TOC and index and unresolved cross-references with page or object; update commands fix them |
+| R6 | Windows defects that affect publishing (D-08) | author tests W1 to W4 | open | waiting | Only the defects the author's Windows tests reproduce are repaired |
+
+### Phase two: Cindrix functionality
+
+| WP | Package | Depends on | Effort | Status | Acceptance |
+|---|---|---|---|---|---|
+| A1 | Theme folders: discover, validate, install, duplicate, create from document, save as theme | R3 | 2 | waiting | Acceptance A, E, F |
+| A2 | Publication management: library, collections, metadata, manuscript chapter organisation, assets, export management, snapshots | A1 | 1.5 | waiting | Publications created, listed, opened and backed up from the CLI and the GUI |
+| A3 | Automatic assembly: ordered chapters into a primary text frame with theme styles and parents, front and back matter, chapter openers, columns, tables, figures, callouts, TOC and index, continuous numbering | R2, R3, A1, A2 | 3 | waiting | Acceptance B, C |
+| A4 | Manuscript revision: detect changed content, apply to the live story, keep frames, art and overrides, report conflicts before replacing hand-edited text, repaginate | A3 | 3 | waiting | Acceptance G; no silent loss |
+| A5 | References: figure and table numbering, cross-reference integrity, footnote and endnote behaviour, running headers | R5, A3 | 1.5 | waiting | Acceptance C |
+| A6 | Preflight additions and configurable export profiles: commercial print, digital PDF, proofing, EPUB; printer specification data files; publication-wide validation | R1, R5 | 2 | waiting | Acceptance H once a specification is named (PD-007) |
+
+### Phase three: interface and branding
+
+| WP | Package | Depends on | Effort | Status | Acceptance |
+|---|---|---|---|---|---|
+| I1 | Book views: continuous facing-page scrolling (default), continuous single page, single page, thumbnail overview, chapter navigation, visible-page render priority | A2 | 3 | waiting | A 450-page publication scrolls and navigates smoothly (author's Windows test W4) |
+| I2 | Panel system: collapsible sliding trays, resizable and dockable panels, persistent arrangements, existing floating panels kept | none (independent) | 2 | waiting | Arrangement survives restart |
+| I3 | Publication menu consolidating library, theme, assembly, revision, preflight, export | A1 to A6 | 0.5 | waiting | Every Publication command reachable from the menu and by command id |
+| I4 | Branding: product name, logo, icon, installer text, upstream attribution | PD-010 | 0.5 | waiting | No ArtCraft marks in builds; attribution preserved |
+
+### Phase four: production readiness
+
+| WP | Package | Depends on | Effort | Status | Acceptance |
+|---|---|---|---|---|---|
+| P1 | Windows CI, release build, portable installation, packaging | none | 1.5 | next (parallel) | A tagged build produces a portable Windows archive and installer on a runner; CLI tests run there |
+| P2 | Offline operation: remove automatic update checks (AD-013), verify no network use | none | 0.5 | next | No update prompts or network calls in a normal session |
+| P3 | Reproducible dependencies (PD-005) | none | 0.5 to 1 | waiting | A build from a clean checkout succeeds without GitHub access to the forks |
+| P4 | Publication recovery and backups | A2 | 1 | waiting | Crash and snapshot restore demonstrated on a 500-page publication |
+| P5 | Integrated acceptance A to J | all | 2 | waiting | `GOVERNANCE.md` section 6 table fully evidenced |
+
+Remaining effort: about 29 focused days if every package goes to plan. The first usable end-to-end path
+(R1 to R4, A1 to A3) is about 10 days and covers acceptance A, B and E.
+
+## 3. Verification evidence
+
+| WP | Evidence |
+|---|---|
+| R1 | 2026-12-15: three new integration tests (`crates/engine/tests/it/export_overset_policy.rs`) pass; the 148 integration tests and 168 engine library tests filtered on export, preflight, overset and warn pass. Real-document run (debug CLI, Linux): the 447-page stress document with 15,695 characters overset, `file.exportPdf {onOverset:"refuse"}` fails naming page 447 and the frame, and no file is written. `cargo clippy --locked -p designcraft-engine --all-targets -- -D warnings` clean. Not run: `cargo xtask assets`, wasm and Windows builds |
+
+## 4. Author's Windows tests (record results here; work continues meanwhile)
+
+| ID | Test | Why |
+|---|---|---|
+| W1 | Copy and paste an object and a text selection between pages | Upstream gap 1 |
+| W2 | Right-click context menus open on canvas, panels and text | Upstream gap 1 |
+| W3 | Primary text frame: add text to force extra pages, then delete the text; check that pages go away and can be deleted | Upstream gap 0, issue #165 |
+| W4 | Open a 450-page publication; scroll, jump between chapters, edit and save; note lag | Issues #2386, #3980 |
+| W5 | Run the portable build with the network disabled; check there are no update prompts | AD-013, acceptance I |
+
+## 5. Genuine blockers
+
+None for packages R1 to R4 and A1 to A3. Waiting on the author: Windows test results (W1 to W5), logo and icon
+files (PD-010), a named print specification (PD-007).

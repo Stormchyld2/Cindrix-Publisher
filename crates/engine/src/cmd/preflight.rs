@@ -287,6 +287,29 @@ fn overset_chars(story: &designcraft_doc::Story, cs: &ComposedStory) -> usize {
     story.text.get(cs.overset_at.unwrap_or(0)..).unwrap_or("").chars().count()
 }
 
+/// Whether an export refuses to run when text would be left out of the file: `onOverset` is
+/// `warn` (the default: write the file and say so) or `refuse` (write nothing and fail). Cindrix
+/// export profiles use `refuse`, so a production file cannot silently lose manuscript text.
+pub fn refuses_overset(id: &str, p: &Value) -> Result<bool> {
+    match p.get("onOverset") {
+        None | Some(Value::Null) => Ok(false),
+        Some(Value::String(v)) if v == "warn" => Ok(false),
+        Some(Value::String(v)) if v == "refuse" => Ok(true),
+        Some(other) => Err(bad(id, format!("`onOverset`: warn or refuse, not {other}"))),
+    }
+}
+
+/// [`overset_warnings`] for an export that takes `onOverset`: with `refuse`, text that would be
+/// left out is an error that names it, and the caller writes nothing.
+pub fn overset_guard(s: &Session, id: &str, p: &Value, pages: Option<&[usize]>) -> Result<Vec<String>> {
+    let refuse = refuses_overset(id, p)?;
+    let warnings = overset_warnings(s, pages);
+    if refuse && !warnings.is_empty() {
+        return Err(bad(id, format!("export refused, text would be left out of the file (onOverset: refuse): {}", warnings.join("; "))));
+    }
+    Ok(warnings)
+}
+
 pub fn overset_warnings(s: &Session, pages: Option<&[usize]>) -> Vec<String> {
     let Some(st) = s.active() else { return vec![] };
     let d = &st.doc;

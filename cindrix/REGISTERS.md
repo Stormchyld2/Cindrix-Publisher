@@ -4,52 +4,44 @@ One file, five registers. Each fact has one home; other documents link here. Dat
 
 ## 1. Author decision register
 
-Approved decisions are not reopened without new substantive evidence. Pending decisions carry a recommendation and
-do not block independent work.
+Approved decisions are not reopened without new substantive evidence.
 
 ### Approved
 
 | ID | Decision | Source |
 |---|---|---|
-| AD-001 | DesignCraft is the approved application foundation and native publishing engine. Extend it; no competing engine or document model | Directive section 1 and 3 |
-| AD-002 | Standalone, offline-first, universal Windows desktop publisher for in-house production; first target is the Blackbox Protocol Core Player's Handbook (about 350 pages) without making Blackbox an application dependency | Directive section 2 |
-| AD-003 | Themes are self-contained folders using JSON configuration and native DesignCraft template documents. Homebrewery is a benchmark only. No CSS interpreter without separate approval. Collections organise publications; themes decide appearance | Directive section 6 |
-| AD-004 | Prefer extending the native `.dcbook` architecture over a Cindrix book format | Directive section 7 |
-| AD-005 | The 15 architectural restrictions in `GOVERNANCE.md` section 3 | Directive section 4 |
-| AD-006 | Initial assignment is governance, baseline verification and assessment only; application source changes are not authorised | Directive section 19 |
+| AD-001 | DesignCraft is the approved application foundation and native publishing engine. Extend it; no competing engine or document model | Foundation directive s1, s3 |
+| AD-002 | Standalone, offline-first, universal Windows desktop publisher for in-house production; first target is the Blackbox Protocol Core Player's Handbook (about 350 pages) without making Blackbox an application dependency | Foundation directive s2 |
+| AD-003 | Themes are self-contained folders using JSON configuration and native DesignCraft template documents. Homebrewery is a benchmark only. No CSS interpreter without separate approval. Collections organise publications; themes decide appearance | Foundation directive s6 |
+| AD-004 | Prefer extending the native `.dcbook` architecture over a Cindrix book format | Foundation directive s7 |
+| AD-005 | The 15 architectural restrictions in `GOVERNANCE.md` section 3 | Foundation directive s4 |
+| AD-006 | Foundational assessment accepted as the basis for development. **Application source modification is authorised.** No further foundational assessment, discovery or qualification cycle. Supersedes the source-change limit of the first directive | Implementation directive s1 |
+| AD-007 | One native document per publication by default (resolves PD-002) | Implementation directive s2 |
+| AD-008 | Existing multi-document `.dcbook` support is retained | s2 |
+| AD-009 | Manuscript chapters are individually organised files. The manuscript is the authoritative written content; the native publication is the editable designed edition. No bidirectional synchronisation | s2, s4 |
+| AD-010 | Theme folders: discovered under `Themes`, described by `theme.json` plus a native `template.designcraft`, with artwork, fonts and reusable objects. Creation, editing, installation, duplication and reuse are supported. A new compatible theme or genre needs no source change | s4 |
+| AD-011 | Interface: keep the DesignCraft interface and tools. Add continuous facing-page scrolling as the default book view, continuous single-page scrolling, individual page view, thumbnail overview, seamless chapter navigation, visible-page render priority, collapsible sliding side trays, resizable and dockable panels, existing floating panels, persistent arrangements and a consolidated Publication menu | s5 |
+| AD-012 | Branding: the product is Cindrix Publisher. Use the approved logo and program icon when supplied. Remove or replace upstream product branding where required, keeping licensing and attribution (resolves the name part of PD-001; assets pending) | s5 |
+| AD-013 | Disable automatic online update checks (resolves PD-004) | s6 |
+| AD-014 | Upstream is adopted selectively after review, with provenance and licence recorded. Evaluate upstream fixes before writing equivalents. No automatic merges (resolves PD-006) | s3, s6 |
+| AD-015 | Printer-specific requirements are configurable profiles, never hardcoded. Production export must not silently omit manuscript content | s4 |
+| AD-016 | Windows CI, release builds, portable installation, reproducible dependency management, recovery and backups are in scope (resolves PD-008 in favour of Windows CI). Windows GUI checks that need the author's computer are recorded as specific tests and independent work continues | s6, s9 |
+| AD-017 | Anti-Hamster Protocol applies; every work package traces to a demonstrated deficiency or an approved product requirement | s8, s9 |
 
-### Pending (recommendation first)
+### Pending (work proceeds on the stated recommendation)
 
-| ID | Decision needed | Recommendation | Blocks |
-|---|---|---|---|
-| PD-001 | Product name, icon and branding. Modified distributions must remove or replace the ArtCraft Marks (`docs/brand/LICENSE-brand.txt`); plain-text "based on DesignCraft by the ArtCraft team" is allowed. The app icon files are licensed MIT/Apache and may be reused or replaced | Confirm "Cindrix Publisher"; supply or approve new icon and wordmark; remove `docs/brand/` marks from builds | WP7 branding |
-| PD-002 | Assembly model: one document per publication, or chapter documents in a `.dcbook` | One document per publication by default; `.dcbook` kept unmodified; reconsider only if acceptance D fails on Windows | WP3, WP4 |
-| PD-003 | Where themes and the library live: a `Themes` folder beside the executable (portable), a per-user folder, and a configurable library root | Both locations plus per-library `Themes`; all paths stored relative | WP3 |
-| PD-004 | Online update checker (`craft-update`) in the desktop app | Compile out or default off and remove prompts in Cindrix builds | WP7, acceptance I |
-| PD-005 | Build dependency availability: the build needs GitHub access to `storytold/*` forks (craft-libs, egui, winit, indd-utils, winprint.rs, craft-ai-integrations) | Mirror those revisions into Stormchyld2 forks or keep a `cargo vendor` archive so builds survive upstream changes | WP7 |
-| PD-006 | Upstream tracking: add `upstream` remote, periodic merge of storytold/designcraft `main` | Merge on a schedule you approve; Cindrix code lives in new files so merges stay clean | WP3 onward |
-| PD-007 | Commercial print target: which printer and which product specification (trim sizes, bleed, ink limit, paper, binding) | Name one printer for the Blackbox handbook; encode its limits as a preflight spec file | Acceptance H |
-| PD-008 | Windows verification: a Windows machine or GitHub Actions `windows` runners to build, test and package | Use GitHub Actions for build, CLI tests and MSI packaging; a human or VM runs the clean-machine GUI check. Cindrix workflow edits go in their own commit | WP2, acceptance J |
+| ID | Decision needed | Recommendation in force |
+|---|---|---|
+| PD-003 | Exact locations of the `Themes` folder and publication library root | A `Themes` folder beside the executable (portable) plus a per-library `Themes` folder; library root configurable; all stored paths relative |
+| PD-005 | How to make dependencies reproducible: the build needs GitHub access to `storytold/*` forks | Keep a verified `cargo vendor` archive outside the source tree or mirror the pinned revisions into Stormchyld2 forks; method decided in WP-P3 |
+| PD-007 | The first commercial print specification. Implementation does not wait: profiles are data. Acceptance H does | Name the printer and product for the Blackbox handbook when available |
+| PD-009 | Licence for Cindrix additions | MIT OR Apache-2.0, matching upstream, unless told otherwise |
+| PD-010 | The logo and program icon files | Awaited from the author; branding work uses a neutral placeholder until supplied |
 
 ## 2. Master project register
 
-One row per work package. Findings live in `ASSESSMENT.md`; this register points to them and records status only.
-
-| WP | Package | Status | Findings | Next step |
-|---|---|---|---|---|
-| 1 | Foundation and governance | **Complete** 2026-12-15 | all | Maintain these documents |
-| 2 | Upstream build verification | Partial: Linux debug CLI build and importer tests pass. Windows, GUI and packaging unverified | Section 2 | Windows CI per PD-008 |
-| 3 | Theme and publication core | Not started | TH-01 to TH-09, LB-01 to LB-03, BK-04 | Needs PD-002, PD-003 |
-| 4 | Manuscript import and assembly | Not started | MS-01 to MS-10 | After WP3; resolve U-02 |
-| 5 | Revision-safe regeneration | Not started | MS-09, U-01 | After WP4 |
-| 6 | Preflight and export safety | Not started | PB-02, PB-04, PB-05 | PB-02 needs PD-007 |
-| 7 | Branding, offline, Windows distribution | Not started | BR-01, BR-02, DS-01, DS-02 | Needs PD-001, PD-004, PD-005 |
-| 8 | Integrated acceptance A to J | Not started | `GOVERNANCE.md` section 6 | After WP3 to WP7 |
-
-Consolidation from the directive's ten packages: branding and interface (3), theme management (4) and library and
-native book integration (5) became WP3 and WP7; long-document remediation (7) collapsed into assembly (WP4) and
-regeneration (WP5) because the single-document default avoids book-wide work; references, preflight, export and
-automation (8, 9) became WP6.
+The work packages, their status, dependencies, acceptance criteria, effort and verification evidence are kept in
+one place: [`ROADMAP.md`](ROADMAP.md). This register does not repeat them.
 
 ## 3. Upstream baseline and integration register
 
