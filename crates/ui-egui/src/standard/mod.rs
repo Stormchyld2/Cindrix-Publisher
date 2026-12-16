@@ -107,7 +107,9 @@ pub(crate) fn clean_canvas(app: &mut DesignApp, ui: &mut Ui) {
     let (mode, rulers) = (app.ui.screen_mode, app.ui.rulers);
     app.ui.screen_mode = crate::state::ScreenMode::Preview;
     app.ui.rulers = false;
+    app.ui.preview_only = true;
     app.canvas_area(ui, true);
+    app.ui.preview_only = false;
     app.ui.screen_mode = mode;
     app.ui.rulers = rulers;
 }

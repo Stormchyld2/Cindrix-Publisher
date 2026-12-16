@@ -393,7 +393,7 @@ pub fn show(app: &mut DesignApp, ui: &mut egui::Ui) {
             draw_dynamic_spelling(app, ui.ctx(), &painter, &xf, &doc, &layout);
         }
     }
-    if presenting {
+    if presenting || app.ui.preview_only {
         return;
     }
     let sel_rect = draw_selection(app, &painter, &xf, &doc, &layout);

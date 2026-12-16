@@ -262,6 +262,10 @@ pub struct UiState {
     /// That view's Go Back / Go Forward history; leaving puts it back with one jump added.
     #[serde(skip)]
     pub(crate) presentation_history: Option<page_history::PageHistory>,
+    /// Set while a Standard Mode preview (Assembly, Publishing) draws the canvas: the page is shown with no selection
+    /// handles, edit toolbar or tool input, and no frame edges.
+    #[serde(skip)]
+    pub(crate) preview_only: bool,
     pub frame_edges: bool,
     pub rulers: bool,
     pub guides: bool,
@@ -500,6 +504,7 @@ impl Default for UiState {
             presentation_page: None,
             presentation_history: None,
             frame_edges: true,
+            preview_only: false,
             rulers: true,
             guides: true,
             baseline_grid: false,

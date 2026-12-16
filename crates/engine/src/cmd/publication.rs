@@ -541,8 +541,20 @@ fn assemble(s: &mut Session, p: &Value) -> Result<Value> {
     for (i, file) in files.iter().enumerate() {
         if i > 0 {
             // The next chapter goes on the end of the same story, so the text threads and paginates as one book.
-            let end = s.doc()?.doc.story(designcraft_doc::StoryId(story)).map(|st| st.text.len()).unwrap_or(0);
+            let (mut end, open) = s
+                .doc()?
+                .doc
+                .story(designcraft_doc::StoryId(story))
+                .map(|st| (st.text.len(), !st.text.ends_with('\n')))
+                .unwrap_or((0, false));
             run(s, "text.select", json!({"story": story, "anchor": end, "focus": end}))?;
+            if open {
+                // A file that doesn't end in a line break would otherwise take the next chapter's first heading into
+                // its last paragraph, losing the heading's style (and its place in the contents).
+                run(s, "text.insert", json!({"text": "\n"}))?;
+                end += 1;
+                run(s, "text.select", json!({"story": story, "anchor": end, "focus": end}))?;
+            }
         }
         let mut params = json!({"path": file.to_string_lossy(), "styleMap": style_map, "styleConflicts": "useExisting"});
         if i == 0 {

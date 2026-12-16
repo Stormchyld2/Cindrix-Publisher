@@ -547,6 +547,9 @@ pub fn check_document(d: &Document, cache: &Cache, document: Option<&std::path::
         }
     });
     out.extend(ruby_kenten_issue(has_ruby, has_kenten));
+    for title in super::toc::stale(d) {
+        out.push(Issue { severity: "warning", kind: "staleToc", message: format!("{title} is out of date: its entries or page numbers no longer match the headings. Run Update Table of Contents"), item: None, page: None });
+    }
     // Use the same effective character-to-font mapping as Find Font, including
     // anonymous note/cell stories. Unused composite entries are not missing text.
     for font in super::fonts::used_fonts(d) {

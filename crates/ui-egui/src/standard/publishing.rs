@@ -8,16 +8,25 @@ use serde_json::json;
 use super::skin;
 use crate::DesignApp;
 
-/// (label, what it covers, issue kinds that belong to it).
-const CHECKS: [(&str, &str, &[&str]); 8] = [
-    ("Manuscript integrity", "All content accounted for", &["overset", "missingText", "empty", "lost"]),
-    ("Table of contents", "Generated and up to date", &["toc", "contents"]),
-    ("Tables", "All tables formatted and contained", &["table"]),
-    ("Images and artwork", "All links valid and artwork in place", &["link", "image", "resolution", "missing", "ppi"]),
-    ("Fonts", "All fonts available and embeddable", &["font"]),
-    ("Color management", "Colors suit the print profile", &["color", "rgb", "cmyk", "profile", "ink", "overprint"]),
-    ("Page layout", "No overset text, clipping or unintended overlap", &["layout", "clip", "overlap", "bleed", "margin", "outside"]),
-    ("References and links", "All cross-references resolved", &["reference", "xref", "hyperlink", "anchor", "crossRef"]),
+/// One validation category: its label, what a clean result means, the exact issue kinds the engine reports for it,
+/// and what to say when no check exists for it. A category with no engine check (`none: Some(..)`) never shows
+/// success: it shows "Not checked".
+struct Check {
+    label: &'static str,
+    clean: &'static str,
+    kinds: &'static [&'static str],
+    none: Option<&'static str>,
+}
+
+const CHECKS: [Check; 8] = [
+    Check { label: "Manuscript integrity", clean: "No overset or empty text frames", kinds: &["overset", "emptyText"], none: None },
+    Check { label: "Table of contents", clean: "Matches the headings and pages", kinds: &["staleToc"], none: None },
+    Check { label: "Tables", clean: "Tables fit their columns and pages", kinds: &["tableCellClipped", "tableOffPage", "tableOverflowsColumn", "tableOverlapsText", "tableTooNarrow"], none: None },
+    Check { label: "Images and artwork", clean: "All links valid, resolution adequate", kinds: &["missingLink", "modifiedLink", "lowResolution", "unsupportedGraphicLayers"], none: None },
+    Check { label: "Fonts", clean: "All fonts and glyphs used are available", kinds: &["missingFont", "missingFontStyle", "missingGlyphs", "unsupportedTypography"], none: None },
+    Check { label: "Color management", clean: "No RGB colors in the document", kinds: &["rgbColor"], none: None },
+    Check { label: "Page layout", clean: "", kinds: &[], none: Some("Margin and overlap checks are not available yet") },
+    Check { label: "References and links", clean: "", kinds: &[], none: Some("Cross-reference checks are not available yet") },
 ];
 
 const PRESETS: [&str; 3] = ["Press-ready (High quality)", "High quality print", "Smallest file"];
@@ -41,6 +50,7 @@ pub struct PublishState {
     pub optimize: bool,
     pub pdfa: bool,
     pub tagged: bool,
+    pub toc: bool,
     pub checked: Option<Vec<Issue>>,
     pub prepared: bool,
     pub published: Option<String>,
@@ -51,7 +61,7 @@ pub struct PublishState {
 
 impl Default for PublishState {
     fn default() -> Self {
-        Self { section: 0, print: true, preset: 0, bleed: true, convert_colors: false, bookmarks: true, optimize: true, pdfa: false, tagged: false, checked: None, prepared: false, published: None, expanded: None, history: Vec::new(), message: None }
+        Self { section: 0, print: true, preset: 0, bleed: true, convert_colors: false, bookmarks: true, optimize: true, pdfa: false, tagged: false, toc: true, checked: None, prepared: false, published: None, expanded: None, history: Vec::new(), message: None }
     }
 }
 
@@ -76,8 +86,19 @@ fn validate(app: &mut DesignApp) {
 
 fn prepare(app: &mut DesignApp) {
     // Contents and index: refreshed when the book has them, so page numbers match the final pagination.
-    let _ = app.run("toc.update", json!({}));
-    let _ = app.run("index.update", json!({}));
+    let has_toc = app.session.active().is_some_and(|st| !st.doc.tocs.is_empty());
+    app.ui.standard.publish.message = None;
+    if app.ui.standard.publish.toc && has_toc {
+        if let Err(e) = app.run("toc.update", json!({})) {
+            app.ui.standard.publish.message = Some(format!("Table of contents: {e}"));
+        }
+    }
+    let has_index = app.session.active().is_some_and(|st| st.doc.index.is_some());
+    if has_index {
+        if let Err(e) = app.run("index.update", json!({})) {
+            app.ui.standard.publish.message = Some(format!("Index: {e}"));
+        }
+    }
     app.ui.standard.publish.prepared = true;
 }
 
@@ -278,23 +299,31 @@ fn preflight_card(app: &mut DesignApp, ui: &mut Ui, wide: bool) {
             ui.label(RichText::new(tr(app, "Run the checks to see what needs attention before you publish.")).color(skin::WEAK));
             return;
         };
+        let has_toc = app.session.active().is_some_and(|st| !st.doc.tocs.is_empty());
         let mut used = vec![false; issues.len()];
-        let mut rows: Vec<(String, String, Vec<usize>)> = Vec::new();
-        for (label, ok_text, kinds) in CHECKS {
-            let mine: Vec<usize> = issues.iter().enumerate().filter(|(i, x)| !used[*i] && kinds.iter().any(|k| x.kind.to_lowercase().contains(&k.to_lowercase()))).map(|(i, _)| i).collect();
+        // (label, clean text, issues, state): `None` is a check that ran clean; Some(text) one that did not run.
+        let mut rows: Vec<(String, String, Vec<usize>, Option<String>)> = Vec::new();
+        for c in &CHECKS {
+            let mine: Vec<usize> = issues.iter().enumerate().filter(|(_, x)| c.kinds.contains(&x.kind.as_str())).map(|(i, _)| i).collect();
             for i in &mine {
                 used[*i] = true;
             }
-            rows.push((label.to_string(), ok_text.to_string(), mine));
+            let skipped = match (c.none, c.label) {
+                (Some(why), _) => Some(why.to_string()),
+                (None, "Table of contents") if !has_toc => Some("This publication has no table of contents".to_string()),
+                _ => None,
+            };
+            rows.push((c.label.to_string(), c.clean.to_string(), mine, skipped));
         }
         let rest: Vec<usize> = (0..issues.len()).filter(|i| !used[*i]).collect();
         if !rest.is_empty() {
-            rows.push(("Other checks".into(), "Needs attention".into(), rest));
+            rows.push(("Other checks".into(), "Needs attention".into(), rest, None));
         }
-        for (n, (label, ok_text, idx)) in rows.iter().enumerate() {
+        for (n, (label, ok_text, idx, skipped)) in rows.iter().enumerate() {
             let worst = idx.iter().map(|i| &issues[*i]).find(|x| x.severity == "error").or_else(|| idx.first().map(|i| &issues[*i]));
             let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 48.0), Sense::click());
             let (glyph, col) = match worst.map(|w| w.severity.as_str()) {
+                None if skipped.is_some() => ("–", skin::BORDER),
                 None => ("✔", skin::OK),
                 Some("error") => ("✖", Color32::from_rgb(0xe5, 0x5b, 0x4d)),
                 Some(_) => ("⚠", Color32::from_rgb(0xf0, 0xb4, 0x29)),
@@ -302,7 +331,7 @@ fn preflight_card(app: &mut DesignApp, ui: &mut Ui, wide: bool) {
             ui.painter().circle_filled(r.left_center() + vec2(18.0, 0.0), 14.0, col);
             ui.painter().text(r.left_center() + vec2(18.0, 0.0), Align2::CENTER_CENTER, glyph, FontId::proportional(15.0), Color32::WHITE);
             ui.painter().text(r.left_center() + vec2(46.0, -10.0), Align2::LEFT_CENTER, tr(app, label), FontId::proportional(15.5), Color32::WHITE);
-            let sub = match worst { None => tr(app, ok_text), Some(w) => format!("{} {}", idx.len(), if idx.len() == 1 { tr(app, "issue — click for the fix") } else { tr(app, "issues — click for the fixes") }).replace("{}", &w.message) };
+            let sub = match worst { None if skipped.is_some() => format!("{} — {}", tr(app, "Not checked"), tr(app, skipped.as_deref().unwrap_or(""))), None => tr(app, ok_text), Some(w) => format!("{} {}", idx.len(), if idx.len() == 1 { tr(app, "issue — click for the fix") } else { tr(app, "issues — click for the fixes") }).replace("{}", &w.message) };
             ui.painter().text(r.left_center() + vec2(46.0, 11.0), Align2::LEFT_CENTER, sub, FontId::proportional(12.5), skin::TEXT);
             ui.painter().text(r.right_center() - vec2(10.0, 0.0), Align2::CENTER_CENTER, "›", FontId::proportional(20.0), skin::TEXT);
             ui.painter().hline(r.x_range(), r.bottom(), Stroke::new(1.0, skin::BORDER_SOFT));
@@ -331,7 +360,8 @@ fn preflight_card(app: &mut DesignApp, ui: &mut Ui, wide: bool) {
         ui.add_space(6.0);
         let errors = issues.iter().filter(|i| i.severity == "error").count();
         ui.horizontal(|ui| {
-            let (txt, col) = if issues.is_empty() { (tr(app, "Validation complete — no issues found."), skin::OK) } else { (format!("{} {} • {} {}", errors, tr(app, "errors"), issues.len() - errors, tr(app, "warnings")), Color32::from_rgb(0xf0, 0xb4, 0x29)) };
+            let not_run = rows.iter().filter(|r| r.3.is_some()).count();
+            let (txt, col) = if issues.is_empty() { (format!("{} • {not_run} {}", tr(app, "No issues in the checks that ran"), tr(app, "not checked")), skin::OK) } else { (format!("{} {} • {} {}", errors, tr(app, "errors"), issues.len() - errors, tr(app, "warnings")), Color32::from_rgb(0xf0, 0xb4, 0x29)) };
             ui.label(RichText::new(format!("{} {txt}", if issues.is_empty() { "✔" } else { "⚠" })).size(14.0).color(col));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if ui.button(tr(app, "View report")).clicked() {
@@ -426,6 +456,7 @@ fn settings(app: &mut DesignApp, ui: &mut Ui) {
                 }
             }
         });
+        let has_toc = app.session.active().is_some_and(|st| !st.doc.tocs.is_empty());
         let (l_preset, l_size, l_bleed, l_color) = (tr(app, "PDF preset"), tr(app, "Page size"), tr(app, "Bleed"), tr(app, "Color profile"));
         let ps = &mut app.ui.standard.publish;
         ui.add_space(6.0);
@@ -454,6 +485,8 @@ fn settings(app: &mut DesignApp, ui: &mut Ui) {
         let mut locked = true;
         ui.add_enabled(false, egui::Checkbox::new(&mut locked, tr_s("Embed fonts (recommended)", &app.ui.language)));
         let lang = app.ui.language.clone();
+        ui.add_enabled(has_toc, egui::Checkbox::new(&mut ps.toc, crate::i18n::tr(&lang, "Include table of contents (refresh before export)")))
+            .on_disabled_hover_text(crate::i18n::tr(&lang, "This publication has no table of contents. Assemble Book can create one."));
         ui.checkbox(&mut ps.bookmarks, crate::i18n::tr(&lang, "Include bookmarks (from headings)"));
         ui.checkbox(&mut ps.optimize, crate::i18n::tr(&lang, "Optimize for print (300 dpi)"));
         ui.checkbox(&mut ps.tagged, crate::i18n::tr(&lang, "Tagged PDF (accessibility)"));

@@ -117,3 +117,44 @@ fn the_assembled_publication_saves_reopens_and_exports() {
     s2.execute("file.exportPdf", &json!({"path": pdf.to_string_lossy()})).unwrap();
     assert!(std::fs::read(&pdf).unwrap().starts_with(b"%PDF-"));
 }
+
+#[test]
+fn every_chapter_heading_stays_its_own_styled_paragraph_and_reaches_the_contents() {
+    let dir = scratch("glue");
+    let files = [
+        chapter(&dir, "a.md", "Alpha Chapter", "ALPHA", 6),
+        chapter(&dir, "b.md", "Beta Chapter", "BETA", 6),
+        chapter(&dir, "c.md", "Gamma Chapter", "GAMMA", 6),
+    ];
+    let mut s = Session::new();
+    let r = s.execute("publication.assemble", &json!({"files": files, "theme": "field-manual", "toc": true, "themesDir": dir.join("none").to_string_lossy()})).unwrap();
+    let story = s.doc().unwrap().doc.story(StoryId(r["story"].as_u64().unwrap())).unwrap();
+    // A chapter heading is a paragraph of its own, in the chapter style, not the tail of the chapter before it.
+    for title in ["Alpha Chapter", "Beta Chapter", "Gamma Chapter"] {
+        let at = story.text.find(title).unwrap();
+        assert!(at == 0 || story.text[..at].ends_with('\n'), "{title} was glued onto the paragraph before it");
+        let para = story.para_ranges().into_iter().position(|rg| rg.contains(&at)).unwrap();
+        assert_eq!(story.paras[para].style, "Chapter Title", "{title}");
+    }
+    // And all three are in the table of contents.
+    let toc = s.doc().unwrap().doc.stories.values().filter(|st| st.text.starts_with("Contents")).map(|st| st.text.clone()).collect::<String>();
+    for title in ["Alpha Chapter", "Beta Chapter", "Gamma Chapter"] {
+        assert!(toc.contains(title), "{title} missing from the contents: {toc}");
+    }
+}
+
+#[test]
+fn preflight_flags_a_contents_that_no_longer_matches_the_headings() {
+    let dir = scratch("stale");
+    let files = [chapter(&dir, "a.md", "Alpha Chapter", "ALPHA", 6), chapter(&dir, "b.md", "Beta Chapter", "BETA", 6)];
+    let mut s = Session::new();
+    let r = s.execute("publication.assemble", &json!({"files": files, "theme": "field-manual", "toc": true, "themesDir": dir.join("none").to_string_lossy()})).unwrap();
+    let stale = |s: &mut Session| s.execute("preflight.run", &json!({})).unwrap()["issues"].as_array().unwrap().iter().any(|i| i["kind"] == "staleToc");
+    assert!(!stale(&mut s), "a freshly generated contents is current");
+    let story = r["story"].as_u64().unwrap();
+    let at = text(&s, story).find("Beta Chapter").unwrap();
+    s.execute("story.replaceRange", &json!({"story": story, "start": at, "end": at + 4, "text": "Gamma"})).unwrap();
+    assert!(stale(&mut s), "a renamed heading makes the contents stale");
+    s.execute("toc.update", &json!({})).unwrap();
+    assert!(!stale(&mut s), "updating the contents clears it");
+}

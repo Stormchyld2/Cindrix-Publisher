@@ -384,6 +384,30 @@ fn fill(d: &mut Document, toc: &Toc, width: Option<f64>) -> Result<usize> {
     Ok(found.len())
 }
 
+/// The tables of contents whose lines no longer match the headings or their pages (the headings changed, moved to
+/// another page or were added or removed since the table was made). Each is the table's title.
+pub(crate) fn stale(d: &Document) -> Vec<String> {
+    let mut out = Vec::new();
+    for toc in &d.tocs {
+        let Some(st) = d.story(toc.story) else { continue };
+        let found = sort_entries(collect(d, &toc.entries, &toc_stories(d)), &toc.entries);
+        let mut lines: Vec<String> = st.para_ranges().into_iter().map(|r| st.text[r].trim_end_matches('\n').to_string()).collect();
+        if !toc.title.is_empty() && !lines.is_empty() {
+            lines.remove(0);
+        }
+        let same = lines.len() == found.len()
+            && lines.iter().zip(&found).all(|(line, f)| {
+                let line: String = line.chars().map(|c| if c == '\t' || c == '\u{2028}' { ' ' } else { c }).collect();
+                let line = line.trim();
+                line.contains(f.text.as_str()) && (!toc.page_numbers || line.contains(f.page.as_str()))
+            });
+        if !same {
+            out.push(if toc.title.is_empty() { "Table of contents".to_string() } else { toc.title.clone() });
+        }
+    }
+    out
+}
+
 /// `fill`, then the pages the table needs: it continues onto pages added after its last frame
 /// while it oversets, and gives back pages it no longer fills. Page numbers depend on the pages
 /// that precede the headings, so the table is filled again until its page count settles.

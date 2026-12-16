@@ -124,12 +124,11 @@ pub fn section(ui: &mut Ui, id: &str, title: &str, default_open: bool, body: imp
 /// A fixed-list dropdown (the suite's `Select`): shows `items[current]` and returns the chosen index.
 pub fn pick(ui: &mut Ui, salt: &str, label: &str, items: &[String], current: usize) -> usize {
     use craft_ui_widgets::contract::{Bind, Entry, Props as _, Show as _};
-    let entries: Vec<Entry<String>> = items.iter().enumerate().map(|(i, t)| Entry::new(t.clone(), i.to_string())).collect();
-    let now = current.to_string();
-    let out = craft_ui_widgets::pickers::Select::new(label.to_owned(), Bind::given(now.clone()), &entries).id_salt(salt.to_owned()).show(ui);
-    let mut next = now;
+    let entries: Vec<Entry<usize>> = items.iter().enumerate().map(|(i, t)| Entry::new(i, t.clone())).collect();
+    let out = craft_ui_widgets::pickers::Select::new(label.to_owned(), Bind::given(current), &entries).id_salt(salt.to_owned()).show(ui);
+    let mut next = current;
     for event in out.events {
         event.apply(&mut next);
     }
-    next.parse().unwrap_or(current)
+    next
 }
