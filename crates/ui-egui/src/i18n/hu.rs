@@ -1966,6 +1966,7 @@ pub(super) const TABLE: &[(&str, &str)] = &[
     ("⚠ out of date", "⚠ elavult"),
     ("Selection Tool", "Kijelölő eszköz"),
     ("Direct Selection Tool", "Közvetlen kijelölő eszköz"),
+    ("Crop Tool", "Képkivágó eszköz"),
     ("Page Tool", "Oldaleszköz"),
     ("Gap Tool", "Térközeszköz"),
     ("Content Collector Tool", "Tartalomgyűjtő eszköz"),

@@ -192,6 +192,6 @@ fn the_three_placements_follow_the_text_stay_on_the_page_or_sit_behind_it() {
     s.execute("object.sendToBack", &json!({})).unwrap();
     assert_eq!(lines(&s, story), plain, "a background does not push the text");
     let order: Vec<_> = s.doc().unwrap().doc.spreads[0].items.iter().map(|i| i.id.0).collect();
-    let (a, t) = (order.iter().position(|id| Value::from(*id) == art).unwrap(), order.iter().position(|id| matches!(s.doc().unwrap().doc.item(designcraft_doc::ItemId(*id)).unwrap().content, Content::Text(_))).unwrap());
+    let (a, t) = (order.iter().position(|id| *id == art.as_u64().unwrap()).unwrap(), order.iter().position(|id| matches!(s.doc().unwrap().doc.item(designcraft_doc::ItemId(*id)).unwrap().content, Content::Text(_))).unwrap());
     assert!(a < t, "the artwork is behind the text frame: {order:?}");
 }
