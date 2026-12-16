@@ -554,6 +554,39 @@ mod tests {
     }
 
     #[test]
+    fn edits_selection_and_history_carry_across_mode_switches_in_both_directions() {
+        let (mut app, a, _) = scene();
+        // A 1 x 1 PNG, placed and edited while in Standard Mode.
+        let png = designcraft_engine::cmd::base64_decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==");
+        let id = app.run("file.place", json!({"base64": designcraft_engine::cmd::base64_encode(&png), "name": "p.png", "x": 0, "y": 0, "width": 100})).unwrap()["id"].as_u64().unwrap();
+        app.run("app.standardMode", json!({})).unwrap();
+        app.run("selection.set", json!({"ids": [id]})).unwrap();
+        app.run("object.imageAdjust", json!({"ids": [id], "contrast": 30, "grayscale": true})).unwrap();
+        app.run("image.crop", json!({"ids": [id], "rect": [10, 10, 60, 60]})).unwrap();
+        let graphic = |app: &DesignApp| match item(app, id).content {
+            Content::Graphic(g) => (g.adjust.clone(), item(app, id).inner_bounds()),
+            _ => panic!("not a graphic"),
+        };
+        let (adjust, window) = graphic(&app);
+        assert!(adjust.is_some());
+
+        // Expert Mode shows the same document: the adjustment, the crop, the selection.
+        app.run("app.expertMode", json!({})).unwrap();
+        assert_eq!(graphic(&app), (adjust.clone(), window), "no conversion, nothing lost");
+        assert_eq!(app.session.active().unwrap().selection.items, [ItemId(id)], "the selection carries over");
+
+        // The history is one history: Expert Mode undoes what Standard Mode did, and back.
+        app.run("edit.undo", json!({})).unwrap();
+        assert_ne!(graphic(&app).1, window, "undo reverses the crop made in Standard Mode");
+        assert_eq!(graphic(&app).0, adjust, "and only the crop");
+        app.run("app.standardMode", json!({})).unwrap();
+        app.run("edit.redo", json!({})).unwrap();
+        assert_eq!(graphic(&app), (adjust, window), "redo in Standard Mode restores what Expert Mode undid");
+        assert!(!item(&app, a).hidden);
+        assert_eq!(app.ui.standard_mode, Some(true), "and the mode last used is the one remembered");
+    }
+
+    #[test]
     fn rows_show_effects_fades_clips_and_image_adjustments_as_indicators() {
         let (mut app, a, b) = scene();
         let plain = tree(&app).info(&Key::Object(a));

@@ -605,7 +605,13 @@ pub(crate) fn place_table(
             first_frag = false;
         }
         let was_first = first_frag;
-        cur.next_column(cols);
+        // A table set across the columns owns the whole frame: it goes on in the next frame, not in the
+        // frame's second column, where it would be drawn over its own first fragment.
+        if whole_frame {
+            cur.next_frame();
+        } else {
+            cur.next_column(cols);
+        }
         if cur.fi >= frames.len() {
             return false;
         }

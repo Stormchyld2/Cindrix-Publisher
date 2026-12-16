@@ -151,6 +151,9 @@ pub(super) fn table_issues(d: &Document, cache: &Cache) -> Vec<Issue> {
         }
     }
     // A table the composer could not place at all stays overset in its story, which `overset` reports.
+    // A table that continues within a page (a second column, a second fragment) reports each problem once for that page.
+    let mut seen = std::collections::HashSet::new();
+    out.retain(|i| seen.insert((i.kind, i.item, i.page, i.message.clone())));
     out
 }
 

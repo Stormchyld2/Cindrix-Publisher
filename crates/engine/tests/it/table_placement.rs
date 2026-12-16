@@ -176,3 +176,32 @@ fn placement_and_widths_survive_save_and_reopen() {
     assert!((after.width() - before.width()).abs() < 0.01 && (after.x0 - before.x0).abs() < 0.01, "{before:?} then {after:?}");
     assert!((after.width() - 120.0).abs() < 1.0);
 }
+
+#[test]
+fn a_problem_with_one_table_on_one_page_is_reported_once() {
+    // A six-column table in a 160 pt column: too narrow to keep words whole, and long enough to continue into the
+    // second column and onto further pages. Each page gets the warning once, not once per fragment.
+    let md = format!("{PROSE}\n\n{}\n{PROSE}\n", table_md(6, 40, "Succeed, choose two boons from the list"));
+    let (mut s, _story) = manuscript(&md);
+    let warnings: Vec<_> = issues(&mut s).into_iter().filter(|i| i["kind"] == "tableTooNarrow").collect();
+    assert!(!warnings.is_empty(), "the narrow table is reported");
+    let mut seen = std::collections::HashSet::new();
+    for w in &warnings {
+        assert!(seen.insert((w["item"].clone(), w["page"].clone(), w["message"].clone())), "reported twice: {w}");
+    }
+}
+
+#[test]
+fn a_spanning_table_that_runs_on_goes_to_the_next_frame_not_over_itself() {
+    // Long enough to need several frames. Set across the columns, each frame holds one fragment of it: a
+    // second fragment in the same frame (in its "second column") was drawn over the first, so the cells'
+    // text of two different rows printed on top of each other.
+    let (mut s, story) = manuscript(&format!("{PROSE}\n\n{}\n{PROSE}\n", table_md(5, 60, "Succeed with a boon")));
+    let t = table_id(&s, story);
+    s.execute("table.options", &json!({"story": story, "table": t, "placement": {"kind": "spanColumns"}, "rows": [0, 60], "cols": [0, 4]})).unwrap();
+    let st = s.doc().unwrap();
+    let cs = s.cache.get(&st.doc, StoryId(story), None);
+    let counts: Vec<usize> = cs.frames.iter().map(|f| f.tables.len()).collect();
+    assert!(counts.iter().filter(|&&n| n > 0).count() >= 2, "the table runs over several frames: {counts:?}");
+    assert!(counts.iter().all(|&n| n <= 1), "no frame holds two fragments of one spanning table: {counts:?}");
+}
