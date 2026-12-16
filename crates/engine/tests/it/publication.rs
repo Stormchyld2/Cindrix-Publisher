@@ -158,3 +158,66 @@ fn preflight_flags_a_contents_that_no_longer_matches_the_headings() {
     s.execute("toc.update", &json!({})).unwrap();
     assert!(!stale(&mut s), "updating the contents clears it");
 }
+
+#[test]
+fn artwork_that_wraps_text_but_covers_a_table_is_a_preflight_error() {
+    let dir = scratch("cover");
+    let md = format!("# Rules\n\n{}\n\n| Roll | Result |\n|---|---|\n| 1-2 | Setback |\n| 3-4 | Mixed |\n\n{}\n", "Body text that fills the column. ".repeat(10), "More body text. ".repeat(40));
+    let path = dir.join("t.md");
+    std::fs::write(&path, md).unwrap();
+    let png = dir.join("p.png");
+    let mut img = image::RgbImage::new(40, 40);
+    img.pixels_mut().for_each(|p| *p = image::Rgb([200, 120, 40]));
+    img.save(&png).unwrap();
+    let mut s = Session::new();
+    let r = s.execute("publication.assemble", &json!({"files": [path.to_string_lossy()], "theme": "classic-book", "themesDir": dir.join("none").to_string_lossy()})).unwrap();
+    let covered = |s: &mut Session| s.execute("preflight.run", &json!({})).unwrap()["issues"].as_array().unwrap().iter().any(|i| i["kind"] == "tableOverlapsArtwork");
+    assert!(!covered(&mut s));
+    // Where the table is set, on the spread.
+    let story = StoryId(r["story"].as_u64().unwrap());
+    let doc = &s.doc().unwrap().doc;
+    let cs = designcraft_compose::compose_story(doc, story, &designcraft_compose::ComposeOptions::default());
+    let (spread, rect) = doc
+        .spreads
+        .iter()
+        .enumerate()
+        .find_map(|(i, sp)| {
+            sp.items.iter().find_map(|it| {
+                let ft = cs.frame(it.id)?;
+                let frag = ft.tables.first()?;
+                Some((i, doc.text_xf(it).transform_rect_bbox(frag.rect)))
+            })
+        })
+        .expect("the assembled book has a table");
+    // Artwork that sits there and does not wrap is a design choice; once it wraps text it covers the table by accident.
+    s.execute("file.place", &json!({"path": png.to_string_lossy(), "spread": spread, "x": rect.x0, "y": rect.y0, "width": rect.width().max(30.0), "link": false})).unwrap();
+    s.execute("object.textWrap", &json!({"mode": "none"})).unwrap();
+    assert!(!covered(&mut s), "artwork that doesn't wrap text may sit over a table on purpose");
+    s.execute("object.textWrap", &json!({"mode": "boundingBox", "offset": 0})).unwrap();
+    assert!(covered(&mut s), "wrapping artwork over a table must be reported");
+}
+
+#[test]
+fn placed_artwork_is_sized_to_the_column_wraps_text_and_loses_no_text() {
+    let dir = scratch("art");
+    let files = [chapter(&dir, "a.md", "Alpha Chapter", "ALPHA", 30)];
+    let png = dir.join("p.png");
+    let mut img = image::RgbImage::new(300, 200);
+    img.pixels_mut().for_each(|p| *p = image::Rgb([200, 120, 40]));
+    img.save(&png).unwrap();
+    let mut s = Session::new();
+    let r = s.execute("publication.assemble", &json!({"files": files, "theme": "field-manual", "themesDir": dir.join("none").to_string_lossy()})).unwrap();
+    let story = r["story"].as_u64().unwrap();
+    let before = text(&s, story).matches("ALPHA paragraph").count();
+    // Dropped wider than a column, at the left of the second page's text.
+    let placed = s.execute("publication.placeArtwork", &json!({"path": png.to_string_lossy(), "spread": 1, "x": 100.0, "y": 150.0, "width": 900.0})).unwrap();
+    let col = placed["width"].as_f64().unwrap();
+    assert!(col < 300.0, "the picture is sized to a column, not the width asked: {col}");
+    let st = s.doc().unwrap();
+    let item = st.doc.item(designcraft_doc::ItemId(placed["item"].as_u64().unwrap())).unwrap();
+    assert!(item.wrap.mode != designcraft_doc::WrapMode::None, "text wrap is on");
+    assert_eq!(text(&s, story).matches("ALPHA paragraph").count(), before, "no manuscript text is lost");
+    let pf = s.execute("preflight.run", &json!({})).unwrap();
+    assert_eq!(pf["errors"], 0, "{pf}");
+    assert!(s.execute("publication.placeArtwork", &json!({"path": dir.join("gone.png").to_string_lossy()})).is_err());
+}

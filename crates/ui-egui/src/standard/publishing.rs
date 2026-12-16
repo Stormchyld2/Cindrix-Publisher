@@ -88,16 +88,15 @@ fn prepare(app: &mut DesignApp) {
     // Contents and index: refreshed when the book has them, so page numbers match the final pagination.
     let has_toc = app.session.active().is_some_and(|st| !st.doc.tocs.is_empty());
     app.ui.standard.publish.message = None;
-    if app.ui.standard.publish.toc && has_toc {
-        if let Err(e) = app.run("toc.update", json!({})) {
-            app.ui.standard.publish.message = Some(format!("Table of contents: {e}"));
-        }
+    if app.ui.standard.publish.toc
+        && has_toc
+        && let Err(e) = app.run("toc.update", json!({}))
+    {
+        app.ui.standard.publish.message = Some(format!("Table of contents: {e}"));
     }
     let has_index = app.session.active().is_some_and(|st| st.doc.index.is_some());
-    if has_index {
-        if let Err(e) = app.run("index.update", json!({})) {
-            app.ui.standard.publish.message = Some(format!("Index: {e}"));
-        }
+    if has_index && let Err(e) = app.run("index.update", json!({})) {
+        app.ui.standard.publish.message = Some(format!("Index: {e}"));
     }
     app.ui.standard.publish.prepared = true;
 }

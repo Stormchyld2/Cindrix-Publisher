@@ -4,7 +4,7 @@
 //! change is one undo step. The panel keeps no state of its own: the sliders show what the document holds.
 
 use egui::{RichText, Ui};
-use serde_json::{Value, json};
+use serde_json::json;
 
 use crate::DesignApp;
 
@@ -37,7 +37,8 @@ fn value_of(a: &designcraft_color::image_adjust::ImageAdjust, key: &str) -> f64 
 }
 
 /// The commands the quick buttons run, in order: label, command, parameters.
-pub(crate) fn quick_actions() -> Vec<(&'static str, &'static str, Value)> {
+#[cfg(test)]
+pub(crate) fn quick_actions() -> Vec<(&'static str, &'static str, serde_json::Value)> {
     vec![
         ("Replace image…", "app.placeDialog", json!({})),
         ("Flip horizontal", "transform.flip", json!({"axis": "horizontal"})),
@@ -47,25 +48,6 @@ pub(crate) fn quick_actions() -> Vec<(&'static str, &'static str, Value)> {
         ("Reset crop", "image.crop", json!({"reset": true})),
         ("Reset adjustments", "object.imageAdjust", json!({"reset": true})),
     ]
-}
-
-/// The Properties tab's picture buttons: replace, flip, rotate and the resets.
-pub(crate) fn show_quick(app: &mut DesignApp, ui: &mut Ui) {
-    let Some((id, _)) = selected_adjust(app) else {
-        ui.label(RichText::new(super::tr(app, "Select a picture to replace, transform, crop or adjust it.")).weak());
-        return;
-    };
-    ui.horizontal_wrapped(|ui| {
-        for (label, cmd, params) in quick_actions() {
-            let mut p = params;
-            if cmd != "app.placeDialog" {
-                p["ids"] = json!([id]);
-            }
-            if ui.small_button(super::tr(app, label)).clicked() {
-                let _ = app.run(cmd, p);
-            }
-        }
-    });
 }
 
 /// The adjustment sliders (the Adjustments tab). `framed` wraps them in a collapsing header.

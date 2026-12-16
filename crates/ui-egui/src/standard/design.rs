@@ -115,7 +115,62 @@ pub fn show(app: &mut DesignApp, ui: &mut Ui) {
     if p.pages_open {
         egui::Panel::bottom("cindrix_thumbs").exact_size(108.0).frame(egui::Frame::NONE.fill(skin::BG).inner_margin(egui::Margin::symmetric(10, 6))).show(ui, |ui| thumbnails(app, ui));
     }
-    egui::CentralPanel::default().frame(egui::Frame::NONE.fill(Color32::from_rgb(0x0f, 0x13, 0x19))).show(ui, |ui| app.canvas_area(ui, true));
+    let mut canvas_rect = Rect::NOTHING;
+    egui::CentralPanel::default().frame(egui::Frame::NONE.fill(Color32::from_rgb(0x0f, 0x13, 0x19))).show(ui, |ui| {
+        canvas_rect = ui.max_rect();
+        app.canvas_area(ui, true);
+    });
+    drop_target(app, ui, canvas_rect);
+}
+
+/// A thumbnail being dragged from the Assets tray.
+#[derive(Clone)]
+struct AssetDrag(std::path::PathBuf);
+
+/// The page is the drop target for artwork dragged from the Assets tray: a ring while it is over the page, and on
+/// release `publication.placeArtwork` puts the picture where it landed, sized to the column, with text wrap on and the
+/// book repaginated. A drop outside the page does nothing.
+fn drop_target(app: &mut DesignApp, ui: &mut Ui, canvas: Rect) {
+    let ctx = ui.ctx().clone();
+    let Some(drag) = egui::DragAndDrop::payload::<AssetDrag>(&ctx) else { return };
+    let Some(pos) = ctx.pointer_latest_pos() else { return };
+    let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Tooltip, egui::Id::unique("cindrix_asset_drag")));
+    painter.rect_filled(Rect::from_center_size(pos + vec2(18.0, 18.0), vec2(56.0, 42.0)), 4.0, skin::ACCENT.gamma_multiply(0.55));
+    painter.text(pos + vec2(18.0, 18.0), Align2::CENTER_CENTER, drag.0.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default(), FontId::proportional(10.0), Color32::WHITE);
+    let over = canvas.contains(pos);
+    if over {
+        painter.rect_stroke(canvas.shrink(2.0), 2.0, Stroke::new(2.0, skin::ACCENT), egui::StrokeKind::Inside);
+    }
+    if ctx.input(|i| i.pointer.any_released()) {
+        egui::DragAndDrop::clear_payload(&ctx);
+        if over {
+            match crate::canvas::drop_point(app, Some(pos)) {
+                Some((designcraft_doc::SpreadRef::Doc(si), at)) => place_artwork(app, &drag.0, Some(si), Some((at.x, at.y))),
+                _ => app.status(tr(app, "Drop the picture onto a page")),
+            }
+        }
+    }
+}
+
+/// `publication.placeArtwork`: the picture goes in sized to its column with text wrap on, and the book repaginates.
+fn place_artwork(app: &mut DesignApp, path: &std::path::Path, spread: Option<usize>, at: Option<(f64, f64)>) {
+    let mut p = json!({"path": path.to_string_lossy()});
+    if let Some(si) = spread {
+        p["spread"] = json!(si);
+    }
+    if let Some((x, y)) = at {
+        p["x"] = json!(x);
+        p["y"] = json!(y);
+    }
+    match app.run("publication.placeArtwork", p) {
+        Ok(r) => {
+            let (b, a) = (r["pagesBefore"].as_u64().unwrap_or(0), r["pagesAfter"].as_u64().unwrap_or(0));
+            if a != b {
+                app.status(format!("{} {a} {}", tr(app, "Artwork placed; the book now has"), tr(app, "pages")));
+            }
+        }
+        Err(e) => app.status(&e),
+    }
 }
 
 fn context_strip(app: &mut DesignApp, ui: &mut Ui) {
@@ -302,11 +357,7 @@ fn properties_column(app: &mut DesignApp, ui: &mut Ui) {
         ui.scope(|ui| {
             ui.set_width(ui.available_width() - 6.0);
             match t {
-                0 => {
-                    image_tools::show_quick(app, ui);
-                    ui.separator();
-                    panels::properties::show(app, ui);
-                }
+                0 => super::properties::show(app, ui),
                 1 => image_tools::show_adjustments(app, ui, false),
                 _ => {
                     ui.label(RichText::new(tr(app, "Shadows, glows, feathering and opacity for the selected object.")).color(skin::WEAK));
@@ -425,7 +476,10 @@ fn assets_tab(app: &mut DesignApp, ui: &mut Ui) {
                 ui.horizontal_wrapped(|ui| {
                     ui.add_space(8.0);
                     for a in &items {
-                        let (r, resp) = ui.allocate_exact_size(vec2(100.0, 78.0), Sense::click());
+                        let (r, resp) = ui.allocate_exact_size(vec2(100.0, 78.0), Sense::click_and_drag());
+                        if resp.drag_started() {
+                            egui::DragAndDrop::set_payload(&ctx, AssetDrag(a.path.clone()));
+                        }
                         ui.painter().rect(r, 5.0, skin::INPUT, Stroke::new(1.0, skin::BORDER_SOFT), egui::StrokeKind::Inside);
                         match thumb(&ctx, &mut app.ui.standard.design, &a.path) {
                             Some(t) => {
@@ -438,7 +492,7 @@ fn assets_tab(app: &mut DesignApp, ui: &mut Ui) {
                             }
                         }
                         let tip = a.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                        if resp.on_hover_text(format!("{tip} — {}", tr(app, "click to place on the page"))).clicked() {
+                        if resp.on_hover_text(format!("{tip} — {}", tr(app, "drag onto the page, or click to place")).clone()).clicked() {
                             place = Some(a.path.clone());
                         }
                     }
@@ -446,10 +500,12 @@ fn assets_tab(app: &mut DesignApp, ui: &mut Ui) {
             }
         }
     });
-    if let Some(p) = place
-        && let Err(e) = app.run("file.place", json!({"path": p.to_string_lossy()}))
-    {
-        app.status(&e);
+    if let Some(p) = place {
+        let spread = match crate::canvas::current_spread(app) {
+            Some(designcraft_doc::SpreadRef::Doc(si)) => Some(si),
+            _ => None,
+        };
+        place_artwork(app, &p, spread, None);
     }
     if let Some(ci) = add_to {
         app.pick_assets(ci);

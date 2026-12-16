@@ -11,6 +11,7 @@ pub(crate) mod image_tools;
 pub(crate) mod layers;
 pub(crate) mod library;
 pub(crate) mod nav;
+pub(crate) mod properties;
 pub(crate) mod publishing;
 pub(crate) mod skin;
 

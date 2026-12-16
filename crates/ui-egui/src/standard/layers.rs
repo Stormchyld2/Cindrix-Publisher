@@ -435,12 +435,49 @@ fn group_buttons(app: &mut DesignApp, ui: &mut egui::Ui, tree: &DocTree) {
 }
 
 /// Draws the panel and runs what the user did through the command registry.
+/// Real previews for the rows of placed pictures: the picture itself, decoded from the document's own copy of the
+/// file and cut down to the thumbnail size. Everything else (text frames, shapes, groups) has no picture here and the
+/// row paints its kind tile, as the layers library does for type and group layers.
+struct ItemThumbs {
+    doc: std::sync::Arc<Document>,
+}
+
+impl craft_ui::primitives::textures::ThumbSource<craft_layers::ui::thumbs::LayerThumb<Key>> for ItemThumbs {
+    fn revision(&self, key: &craft_layers::ui::thumbs::LayerThumb<Key>, _request: &craft_ui::primitives::textures::ThumbRequest) -> craft_ui::primitives::textures::Revision {
+        let Key::Object(id) = key.layer else { return craft_ui::primitives::textures::Revision::of(&0u8) };
+        let graphic = self.doc.item(ItemId(id)).and_then(|it| it.graphic().map(|g| (g.asset.0, g.crop.map(f64::to_bits), self.doc.assets.get(&g.asset).map(|a| a.data.key()))));
+        craft_ui::primitives::textures::Revision::of(&(id, graphic))
+    }
+
+    fn render(&self, key: &craft_layers::ui::thumbs::LayerThumb<Key>, request: &craft_ui::primitives::textures::ThumbRequest) -> craft_ui::primitives::textures::ThumbRender {
+        use craft_ui::primitives::textures::{LoadFailure, LoadedPicture, ThumbRender};
+        let Key::Object(id) = key.layer else { return ThumbRender::Blank };
+        let Some(asset) = self.doc.item(ItemId(id)).and_then(|it| it.graphic()).and_then(|g| self.doc.assets.get(&g.asset)).cloned() else {
+            return ThumbRender::Blank;
+        };
+        let side = request.side;
+        ThumbRender::Later(Box::new(move |_| {
+            let bytes = asset.data.load().map_err(|e| LoadFailure::Message(e.to_string()))?;
+            let img = image::load_from_memory(&bytes).map_err(|e| LoadFailure::Message(e.to_string()))?.to_rgba8();
+            let frame = craft_behavior::PixelSize::new(img.width(), img.height());
+            Ok(LoadedPicture::Image(craft_ui::primitives::textures::thumb_image(frame, side, |x, y| img.get_pixel(x.min(img.width() - 1), y.min(img.height() - 1)).0)))
+        }))
+    }
+}
+
 pub(crate) fn show(app: &mut DesignApp, ui: &mut egui::Ui) {
     let Some(uid) = app.session.active().map(|s| (s.uid, s.identity_epoch)) else { return };
     let memory_id = egui::Id::unique(("standard_layers", uid));
     let mut memory: Memory = ui.data(|d| d.get_temp(memory_id)).unwrap_or_default();
     let Some(tree) = DocTree::of(app, &memory.open) else { return };
-    let output = LayersPanel::new(&Tracked::new(tree.clone())).lock_column(true).show(ui);
+    let thumbs = craft_ui::primitives::textures::Thumbnails::<craft_layers::ui::thumbs::LayerThumb<Key>>::in_context(
+        ui.ctx(),
+        "cindrix_layer_thumbs",
+        craft_ui::primitives::textures::ThumbnailOptions::new(),
+    );
+    let Some(source_doc) = app.session.active().map(|s| s.doc.clone()) else { return };
+    let source = ItemThumbs { doc: source_doc };
+    let output = LayersPanel::new(&Tracked::new(tree.clone())).lock_column(true).thumbnails(&thumbs, &source).show(ui);
     group_buttons(app, ui, &tree);
     let Some(doc) = app.session.active().map(|s| s.doc.clone()) else { return };
     let run = commands(&doc, &tree, &mut memory.open, output.events);

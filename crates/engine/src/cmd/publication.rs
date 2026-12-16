@@ -11,6 +11,7 @@
 //! so the result is an ordinary editable DesignCraft document, not a generated artifact. Nothing here hardcodes a
 //! genre: a rulebook, a novel and a cookbook differ only in their theme and manuscript.
 
+use crate::cmd::has_doc;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -204,6 +205,15 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             "{files: [manuscript paths in chapter order: .md, .txt, .docx, .rtf], theme?: id (default classic-book), title?, width?, height? (override the theme's page size, points), columns?, tableSpan?, tableContinue?, toc?, runningLines?, chapterOpeners?, themeStyles? (switches, true unless noted; toc is false), themesDir?} → {title, theme, pages, chapters, warnings} builds a new editable publication in the active window. A missing file or unknown theme is an error before anything is built; no manuscript text is dropped.",
             always,
             assemble
+        ),
+        cmd!(
+            "publication.placeArtwork",
+            "Place Artwork in Book",
+            ["File", "Publication"],
+            None,
+            "{path (an image file), spread?: index (0), x?, y? (spread coordinates of the drop point; default the top left of the text), width? (points; default and maximum: the column), span? (the full text width, across the columns), wrap? (true), gap? (points of space between artwork and text, 8)} → {item, story, width, pagesBefore, pagesAfter} places the picture at the point, sized and snapped to the text column it lands in so it never covers a table or runs off the page, turns text wrap on so the manuscript flows around it, and repaginates the story. The image file is linked, never changed.",
+            has_doc,
+            place_artwork
         ),
     ]
 }
@@ -602,6 +612,55 @@ fn assemble(s: &mut Session, p: &Value) -> Result<Value> {
     }
     let pages = s.doc()?.doc.spreads.iter().map(|sp| sp.pages.len()).sum::<usize>();
     Ok(json!({"title": title, "theme": want, "pages": pages, "chapters": files.len(), "story": story, "tablesSpanned": spanned, "warnings": warnings}))
+}
+
+/// The text frame of spread `spread` that holds the point (or the first one), with its text area on the spread, its
+/// column count and gutter.
+fn frame_at(d: &designcraft_doc::Document, spread: usize, x: Option<f64>, y: Option<f64>) -> Option<(designcraft_doc::StoryId, designcraft_geom::Rect, u32, f64)> {
+    let sp = d.spreads.get(spread)?;
+    let frames: Vec<_> = sp
+        .items
+        .iter()
+        .filter_map(|it| {
+            let tf = it.text_frame()?;
+            Some((tf.story, d.text_xf(it).transform_rect_bbox(it.text_area()), tf.options.columns.max(1), tf.options.gutter))
+        })
+        .collect();
+    let hit = |r: &designcraft_geom::Rect| matches!((x, y), (Some(x), Some(y)) if x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1);
+    frames.iter().find(|f| hit(&f.1)).or_else(|| frames.first()).copied()
+}
+
+fn place_artwork(s: &mut Session, p: &Value) -> Result<Value> {
+    const ID: &str = "publication.placeArtwork";
+    let path = p.get("path").and_then(Value::as_str).ok_or_else(|| bad(ID, "`path`: the image file"))?;
+    if !std::path::Path::new(path).is_file() {
+        return Err(bad(ID, format!("{path} is not a file; nothing was placed")));
+    }
+    let num = |k: &str| p.get(k).and_then(Value::as_f64).filter(|v| v.is_finite());
+    let spread = p.get("spread").and_then(Value::as_u64).unwrap_or(0) as usize;
+    let wrap = p.get("wrap").and_then(Value::as_bool).unwrap_or(true);
+    let gap = num("gap").unwrap_or(8.0).max(0.0);
+    let (story, area, cols, gutter) =
+        frame_at(&s.doc()?.doc, spread, num("x"), num("y")).ok_or_else(|| bad(ID, "that spread has no text frame to place the artwork beside; nothing was placed"))?;
+    let col_w = ((area.width() - gutter * f64::from(cols - 1)) / f64::from(cols)).max(10.0);
+    let span = p.get("span").and_then(Value::as_bool).unwrap_or(false);
+    let (x, width) = if span {
+        (area.x0, area.width())
+    } else {
+        let at = num("x").unwrap_or(area.x0);
+        let col = (((at - area.x0) / (col_w + gutter)).floor().max(0.0) as u32).min(cols - 1);
+        (area.x0 + f64::from(col) * (col_w + gutter), num("width").map_or(col_w, |w| w.min(col_w)).max(10.0))
+    };
+    let y = num("y").unwrap_or(area.y0).clamp(area.y0, area.y1);
+    let pages_before = s.doc()?.doc.pages().count();
+    let placed = run(s, "file.place", json!({"path": path, "spread": spread, "x": x, "y": y, "width": width, "link": true}))?;
+    let item = placed.get("id").and_then(Value::as_u64).ok_or_else(|| bad(ID, "the picture was not placed"))?;
+    if wrap {
+        run(s, "object.textWrap", json!({"ids": [item], "mode": "boundingBox", "offset": gap}))?;
+    }
+    run(s, "text.repaginate", json!({"story": story.0}))?;
+    let pages_after = s.doc()?.doc.pages().count();
+    Ok(json!({"item": item, "story": story.0, "width": width, "x": x, "y": y, "pagesBefore": pages_before, "pagesAfter": pages_after}))
 }
 
 #[cfg(test)]

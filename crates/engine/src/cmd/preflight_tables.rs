@@ -39,9 +39,14 @@ pub(super) fn table_issues(d: &Document, cache: &Cache) -> Vec<Issue> {
     let mut out = Vec::new();
     for (si, sp) in d.spreads.iter().enumerate() {
         let mut frames: Vec<Frame> = Vec::new();
+        // Pictures and shapes that push text away (text wrap on): a table over one is an accident, not a design.
+        let mut wrapping: Vec<(ItemId, Rect)> = Vec::new();
         let mut pending: Vec<_> = sp.items.iter().rev().map(|it| (it.as_ref(), Affine::IDENTITY)).collect();
         while let Some((it, parent)) = pending.pop() {
             pending.extend(it.children().iter().rev().map(|c| (c.as_ref(), parent * it.xf)));
+            if !matches!(it.content, Content::Text(_)) && it.wrap.mode != designcraft_doc::WrapMode::None && !it.hidden {
+                wrapping.push((it.id, (parent * it.xf).transform_rect_bbox(it.bounds())));
+            }
             if let Content::Text(tf) = &it.content {
                 let text = cache.get(d, tf.story, None);
                 let bounds = (parent * it.xf).transform_rect_bbox(it.bounds());
@@ -102,6 +107,16 @@ pub(super) fn table_issues(d: &Document, cache: &Cache) -> Vec<Issue> {
                         severity: "error",
                         kind: "tableOverlapsText",
                         message: format!("Table {} overprints {hits} line(s) of body text", frag.table),
+                        item,
+                        page,
+                    });
+                }
+                let covered = wrapping.iter().filter(|(_, w)| overlap(rect, *w).is_some_and(|o| o.width() > SLACK && o.height() > SLACK)).count();
+                if covered > 0 {
+                    out.push(Issue {
+                        severity: "error",
+                        kind: "tableOverlapsArtwork",
+                        message: format!("Table {} is covered by {covered} picture(s) or shape(s) that wrap text. Move the artwork or make it narrower", frag.table),
                         item,
                         page,
                     });
