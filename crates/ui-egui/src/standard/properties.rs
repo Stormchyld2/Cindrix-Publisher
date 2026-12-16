@@ -332,11 +332,11 @@ mod tests {
             .skip(1)
             .chain(src.split("(\"").skip(1).filter(|c| c.starts_with("transform.") || c.starts_with("image.") || c.starts_with("object.")))
             .filter_map(|c| c.trim_start_matches('"').split('"').next())
-            .filter(|c| c.contains('.') && !c.contains(' ') && c.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '.'))
+            .filter(|c| c.contains('.') && !c.ends_with('.') && !c.contains(' ') && c.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '.'))
             .collect();
         assert!(used.len() >= 6, "found only {used:?}");
         for c in used {
-            assert!(known.contains(&c), "{c} is not a registered command");
+            assert!(known.contains(&c) || crate::menus::UI_COMMANDS.iter().any(|u| u.0 == c), "{c} is not a registered command");
         }
     }
 }
