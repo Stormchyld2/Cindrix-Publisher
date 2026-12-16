@@ -53,7 +53,7 @@ jobs:
           ./CindrixPublisher-cli.exe script cindrix-smoke.dcs
           if ($LASTEXITCODE -ne 0) { throw "smoke script failed" }
           if (-not (Test-Path cindrix-smoke.pdf)) { throw "no PDF exported" }
-          $head = [System.Text.Encoding]::ASCII.GetString([System.IO.File]::ReadAllBytes("cindrix-smoke.pdf")[0..4])
+          $head = [System.Text.Encoding]::ASCII.GetString([System.IO.File]::ReadAllBytes((Resolve-Path "cindrix-smoke.pdf").Path)[0..4])
           if ($head -ne "%PDF-") { throw "export is not a PDF" }
           Pop-Location
       - name: Windows tests (release, focused crates)
