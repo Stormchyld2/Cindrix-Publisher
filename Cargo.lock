@@ -1555,6 +1555,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "craft-layers"
+version = "0.1.0"
+source = "git+https://github.com/storytold/craft-libs?rev=586aec6c0f366e59cda7bd91d6e6c5d09c9a0a0c#586aec6c0f366e59cda7bd91d6e6c5d09c9a0a0c"
+dependencies = [
+ "craft-behavior",
+ "craft-i18n",
+ "craft-keymap",
+ "craft-theme",
+ "craft-ui",
+ "egui",
+ "serde",
+]
+
+[[package]]
 name = "craft-markdown"
 version = "0.1.0"
 source = "git+https://github.com/storytold/craft-libs?rev=586aec6c0f366e59cda7bd91d6e6c5d09c9a0a0c#586aec6c0f366e59cda7bd91d6e6c5d09c9a0a0c"
@@ -2704,6 +2718,7 @@ dependencies = [
  "craft-host",
  "craft-i18n",
  "craft-keymap",
+ "craft-layers",
  "craft-menu",
  "craft-pdf",
  "craft-prepress",

@@ -122,6 +122,8 @@ craft-cms = { version = "0.1.0", git = "https://github.com/storytold/craft-libs"
 # crates pull none of that.
 craft-ui-widgets = { git = "https://github.com/storytold/craft-libs", rev = "586aec6c0f366e59cda7bd91d6e6c5d09c9a0a0c" }
 craft-ui-panels = { git = "https://github.com/storytold/craft-libs", rev = "586aec6c0f366e59cda7bd91d6e6c5d09c9a0a0c" }
+# The Layers panel over an app-supplied layer tree (craft-libs). Standard Mode proof of concept.
+craft-layers = { git = "https://github.com/storytold/craft-libs", rev = "586aec6c0f366e59cda7bd91d6e6c5d09c9a0a0c", features = [] }
 # The shell's title bar, which draws the application bar's frame and moves the window by it.
 craft-ui-shell = { git = "https://github.com/storytold/craft-libs", rev = "586aec6c0f366e59cda7bd91d6e6c5d09c9a0a0c" }
 # The framework's colour components: the Color Picker, colour wells and their popover.
