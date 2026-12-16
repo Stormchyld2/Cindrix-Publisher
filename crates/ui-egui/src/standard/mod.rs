@@ -36,11 +36,12 @@ pub struct StandardUi {
 }
 
 /// The tools the left toolbar offers: the DesignCraft tool and what the author sees it as. Each is a working tool of
-/// the engine. There is no dedicated crop tool: cropping is resizing the frame and positioning the image inside it
-/// (Direct Selection), so that entry says so.
+/// the engine. Crop is its own tool (handles on the picture's window, drag inside to slide the picture); Direct Select
+/// stays for editing paths and for selecting content inside a frame.
 const TOOLS: &[(&str, &str)] = &[
     ("selection", "Select and Move"),
-    ("directSelection", "Crop and Position Image (Direct Select)"),
+    ("crop", "Crop Image"),
+    ("directSelection", "Direct Select"),
     ("freeTransform", "Free Transform"),
     ("type", "Text"),
     ("rectangle", "Rectangle"),

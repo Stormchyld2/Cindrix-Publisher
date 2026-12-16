@@ -200,6 +200,11 @@ fn paint_tools(pen: &mut Pen, name: &str) -> bool {
             }
             pen.rect(3.0, 4.0, 17.0, 16.0);
         }
+        "tool-crop" => {
+            // Two overlapping corner brackets: the crop mark.
+            pen.line(&[(6.0, 2.0), (6.0, 14.0), (18.0, 14.0)]);
+            pen.line(&[(2.0, 6.0), (14.0, 6.0), (14.0, 18.0)]);
+        }
         "tool-note" => {
             pen.closed(&[(4.0, 3.0), (16.0, 3.0), (16.0, 13.0), (11.0, 17.0), (4.0, 17.0)]);
             pen.line(&[(7.0, 7.0), (13.0, 7.0)]);

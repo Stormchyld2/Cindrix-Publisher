@@ -65,6 +65,7 @@ pub const TOOL_GROUPS: &[&[ToolInfo]] = &[
         t("scale", "Scale Tool", Some("S"), "tool-scale"),
         t("shear", "Shear Tool", Some("O"), "tool-shear"),
     ],
+    &[t("crop", "Crop Tool", None, "tool-crop")],
     &[t("gradientSwatch", "Gradient Swatch Tool", Some("G"), "tool-gradient")],
     &[t("gradientFeather", "Gradient Feather Tool", Some("Shift+G"), "tool-gradient-feather")],
     &[],

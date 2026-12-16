@@ -110,3 +110,76 @@ fn a_bad_value_is_refused_and_changes_nothing() {
     }
     assert!(graphic_adjust(&s, &id).is_none());
 }
+
+// ---- Crop ----
+
+fn frame_and_image(s: &Session, id: &Value) -> (designcraft_geom::Rect, designcraft_geom::Rect) {
+    let id = serde_json::from_value(id.clone()).unwrap();
+    let it = s.doc().unwrap().doc.item(id).unwrap();
+    let Content::Graphic(g) = &it.content else { panic!("not a graphic") };
+    (it.inner_bounds(), g.xf.transform_rect_bbox(designcraft_geom::Rect::new(0.0, 0.0, g.size.0, g.size.1)))
+}
+
+#[test]
+fn crop_moves_the_window_not_the_picture_and_reset_brings_it_all_back() {
+    let (mut s, id) = session();
+    let (full, image) = frame_and_image(&s, &id);
+    assert!(full.width() > 99.0 && image.width() > 99.0);
+
+    s.execute("image.crop", &json!({"ids": [id], "rect": [20, 10, 80, 60]})).unwrap();
+    let (window, image_after) = frame_and_image(&s, &id);
+    assert!(window.width() < full.width() && window.height() < full.height(), "the window is smaller: {window:?}");
+    assert!((window.width() - 60.0).abs() < 0.01 && (window.height() - 50.0).abs() < 0.01, "{window:?}");
+    assert_eq!(image_after, image, "the picture did not move or change size");
+    // Outside the picture there is nothing to show: a window asked for beyond it stops at its edge.
+    s.execute("image.crop", &json!({"ids": [id], "rect": [-50, -50, 500, 500]})).unwrap();
+    let (widest, _) = frame_and_image(&s, &id);
+    assert!(widest.x0 >= image.x0 - 0.01 && widest.x1 <= image.x1 + 0.01 && widest.width() > 99.0, "{widest:?}");
+
+    s.execute("image.crop", &json!({"ids": [id], "rect": [20, 10, 80, 60]})).unwrap();
+    s.execute("image.crop", &json!({"ids": [id], "aspect": 1.0})).unwrap();
+    let (square, _) = frame_and_image(&s, &id);
+    assert!((square.width() - square.height()).abs() < 0.01, "held to a square: {square:?}");
+    s.execute("image.crop", &json!({"ids": [id], "reset": true})).unwrap();
+    let (reset, _) = frame_and_image(&s, &id);
+    assert_eq!(reset, image, "reset opens the window to the whole picture");
+
+    s.execute("image.crop", &json!({"ids": [id], "rect": [20, 10, 80, 60]})).unwrap();
+    s.execute("edit.undo", &json!({})).unwrap();
+    assert_eq!(frame_and_image(&s, &id).0, image, "one undo step undoes a crop");
+}
+
+#[test]
+fn sliding_the_picture_inside_the_window_keeps_it_covering_the_window() {
+    let (mut s, id) = session();
+    s.execute("image.crop", &json!({"ids": [id], "rect": [30, 30, 70, 70]})).unwrap();
+    let (window, image) = frame_and_image(&s, &id);
+    s.execute("image.crop", &json!({"ids": [id], "move": [10, -5]})).unwrap();
+    let (window2, image2) = frame_and_image(&s, &id);
+    assert_eq!(window2, window, "sliding leaves the window as it is");
+    assert!((image2.x0 - image.x0 - 10.0).abs() < 0.01 && (image2.y0 - image.y0 + 5.0).abs() < 0.01, "{image:?} → {image2:?}");
+    // A slide that would uncover the window stops where the picture reaches its edge.
+    s.execute("image.crop", &json!({"ids": [id], "move": [1000, 1000]})).unwrap();
+    let (_, image3) = frame_and_image(&s, &id);
+    assert!(image3.x0 <= window.x0 + 0.01 && image3.y0 <= window.y0 + 0.01, "{image3:?} still covers {window:?}");
+    assert!(s.execute("image.crop", &json!({"ids": [id]})).is_err(), "a call that asks for nothing is refused");
+    assert!(s.execute("image.crop", &json!({"ids": [id], "aspect": -1})).is_err());
+}
+
+#[test]
+fn a_cropped_image_shows_only_the_window_on_the_canvas_and_in_the_pdf() {
+    let (mut s, id) = session();
+    s.execute("image.crop", &json!({"ids": [id], "rect": [0, 0, 50, 100]})).unwrap();
+    let inside = |p: [u8; 3]| near(p, BASE, 8);
+    let img = Renderer::new().render_page(&s.doc().unwrap().doc, &s.cache, 0, 1.0, false, &Default::default()).unwrap();
+    let (l, r) = (img.pixel(25, 50), img.pixel(75, 50));
+    assert!(inside([l[0], l[1], l[2]]), "the window shows the picture: {l:?}");
+    assert!(r[..3].iter().all(|v| *v > 240) || r[3] == 0, "the cropped half shows the page, not the picture: {r:?}");
+    let report = s.execute("file.exportPdf", &json!({"compress": false})).unwrap();
+    let bytes = base64_decode(report["base64"].as_str().unwrap());
+    let page = designcraft_render::render_pdf_page(&bytes, 0, 100).expect("the exported PDF reads back");
+    let at = |x: usize| page.data()[usize::from(page.width()) * 50 + x];
+    let (l, r) = (at(25), at(75));
+    assert!(inside([l.r, l.g, l.b]) && l.a == 255, "the PDF shows the window: {l:?}");
+    assert!(r.a == 0 || (r.r > 240 && r.g > 240 && r.b > 240), "and not the cropped half: {r:?}");
+}

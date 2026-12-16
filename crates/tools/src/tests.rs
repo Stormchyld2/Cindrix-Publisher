@@ -3592,3 +3592,61 @@ fn resize_handle_beats_overlapping_live_corner_widget_and_picks_closest_handle()
     let right_mid = at(108.0, 204.0);
     assert_eq!(t.cursor(&cx2, right_mid, Mods::default()), Cursor::ResizeH);
 }
+
+#[test]
+fn crop_tool_drags_a_handle_and_slides_the_picture_as_one_undo_step_each() {
+    let mut d = Document::new(&NewDocument::default());
+    let id = add_rect(&mut d, Rect::new(100.0, 100.0, 200.0, 200.0));
+    d.item_mut(id).unwrap().content = designcraft_doc::Content::Graphic(designcraft_doc::Graphic {
+        adjust: None,
+        layer_options: None,
+        asset: designcraft_doc::AssetId(1),
+        size: (100.0, 100.0),
+        xf: designcraft_geom::Affine::translate((100.0, 100.0)),
+        clip: None,
+        auto_fit: Default::default(),
+        fit_align: 4,
+        crop: [0.0; 4],
+        wrap: Default::default(),
+        fill: Default::default(),
+    });
+    let s = Selection { items: vec![id], ..Default::default() };
+    let (c, l) = (Cache::new(), CanvasLayout::new(&d, false));
+    let off = l.xf(SpreadRef::Doc(0)).translation();
+    let cx = ctx(&d, &s, &c, &l);
+    let at = |x: f64, y: f64| (x + off.x, y + off.y);
+    let ev = |k, p: (f64, f64)| PointerEvent::new(k, p.0, p.1);
+    let mut tool = create("crop");
+    assert_eq!(tool.id(), "crop");
+
+    // The right-middle handle of the window, dragged 30 points to the left.
+    assert!(tool.pointer(&cx, &ev(PointerKind::Down, at(200.0, 150.0))).is_empty());
+    assert!(tool.busy());
+    let drag = tool.pointer(&cx, &ev(PointerKind::Drag, at(170.0, 150.0)));
+    assert!(matches!(&drag[0], Action::Begin(name) if name == "Crop Image"), "{drag:?}");
+    match &drag[1] {
+        Action::Preview(cmd, p) => {
+            assert_eq!(cmd, "image.crop");
+            assert_eq!(p["ids"], serde_json::json!([id.0]));
+            assert_eq!(p["rect"], serde_json::json!([100.0, 100.0, 170.0, 200.0]));
+        }
+        other => panic!("{other:?}"),
+    }
+    assert_eq!(tool.pointer(&cx, &ev(PointerKind::Up, at(170.0, 150.0))), vec![Action::Commit]);
+    assert!(!tool.busy());
+
+    // Inside the window: the picture slides, the window does not.
+    assert!(tool.pointer(&cx, &ev(PointerKind::Down, at(150.0, 150.0))).is_empty());
+    let drag = tool.pointer(&cx, &ev(PointerKind::Drag, at(160.0, 145.0)));
+    match &drag[1] {
+        Action::Preview(cmd, p) => assert!(cmd == "image.crop" && p["move"] == serde_json::json!([10.0, -5.0]) && p.get("rect").is_none(), "{p}"),
+        other => panic!("{other:?}"),
+    }
+    // Escape drops the gesture and the preview with it.
+    assert_eq!(tool.key(&cx, ToolKey::Escape, Mods::default()), vec![Action::Cancel]);
+    assert!(!tool.busy());
+
+    // A click that goes nowhere changes nothing (no empty undo step).
+    assert!(tool.pointer(&cx, &ev(PointerKind::Down, at(150.0, 150.0))).is_empty());
+    assert_eq!(tool.pointer(&cx, &ev(PointerKind::Up, at(150.0, 150.0))), vec![Action::Handled]);
+}
