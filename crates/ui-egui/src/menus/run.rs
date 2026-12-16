@@ -287,6 +287,7 @@ fn run_ui_part1(app: &mut DesignApp, id: &str, p: &Value) -> Option<Result<Value
         }
         "app.standardMode" | "app.expertMode" => {
             app.ui.standard.mode = id == "app.standardMode";
+            app.ui.remember_mode();
             Ok(json!({"mode": if app.ui.standard.mode { "standard" } else { "expert" }}))
         }
         "app.newDocumentDialog" => {

@@ -216,6 +216,8 @@ fn load_prefs(app: &mut DesignApp) {
         }
         app.sync_keymap();
     }
+    // The interface it was left in; Standard Mode on a new installation (no saved choice).
+    app.ui.start_in_saved_mode();
     // Engine preferences (Preferences dialog, favourites…) live beside the UI state.
     if let Some(p) = prefs_path().map(|p| p.with_file_name("prefs.json"))
         && let Ok(bytes) = std::fs::read(&p)

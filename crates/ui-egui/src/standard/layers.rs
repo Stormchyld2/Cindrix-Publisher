@@ -95,7 +95,35 @@ fn object_info(doc: &Document, it: &Item, layer_visible: bool) -> LayerInfo {
     {
         info.masks.push(MaskInfo::new(LayerPart::VectorMask, true, true));
     }
+    mark_effects_and_fades(it, &mut info);
+    if let Content::Graphic(g) = &it.content
+        && let Some(adjust) = &g.adjust
+    {
+        info.description = Some(if adjust.enabled { "Image adjustments applied; the original image is unchanged." } else { "Image adjustments are switched off." }.to_owned());
+        info.has_effects |= adjust.is_active();
+    }
     info
+}
+
+/// The effects that are on, and the fades that mask the object, as the row's indicators: both are settings on the object
+/// (`object.effects`, `object.gradientFeather`…) and nothing is kept here.
+fn mark_effects_and_fades(it: &Item, info: &mut LayerInfo) {
+    use craft_layers::ui::filter::EffectKind;
+    let fx = &it.effects;
+    let kinds = [
+        (fx.drop_shadow.on, EffectKind::DropShadow),
+        (fx.inner_shadow.on, EffectKind::InnerShadow),
+        (fx.outer_glow.on, EffectKind::OuterGlow),
+        (fx.inner_glow.on, EffectKind::InnerGlow),
+        (fx.bevel.on, EffectKind::BevelEmboss),
+        (fx.satin.on, EffectKind::Satin),
+    ];
+    info.effect_kinds = kinds.iter().filter(|(on, _)| *on).map(|(_, k)| *k).collect();
+    info.has_effects = !info.effect_kinds.is_empty();
+    // A gradient, directional or basic feather fades the object out: a mask on its row.
+    if fx.gradient_feather.on || fx.directional_feather.on || fx.feather > 0.0 {
+        info.masks.push(MaskInfo::new(LayerPart::LayerMask, true, true));
+    }
 }
 
 impl DocTree {
@@ -324,6 +352,16 @@ pub(crate) fn commands(doc: &Document, tree: &DocTree, memory_open: &mut std::co
                     out.extend(drop_commands(doc, &mv.layers, mv.target, mv.position, mv.copy));
                 }
             }
+            LayersEvent::Delete(rows) => {
+                // The Delete key on rows: objects go through Clear (one undo step), a layer through `layer.delete`.
+                let objects: Vec<u64> = rows.iter().filter_map(|r| if let LayerRowKey::Layer(Key::Object(id)) = r { Some(*id) } else { None }).collect();
+                if !objects.is_empty() {
+                    out.push(("selection.set", json!({"ids": objects})));
+                    out.push(("edit.clear", json!({})));
+                } else if let Some(LayerRowKey::Layer(Key::Layer(id))) = rows.first() {
+                    out.push(("layer.delete", json!({"id": id})));
+                }
+            }
             LayersEvent::Footer(LayersFooterAction::NewLayer { .. }) => out.push(("layer.new", json!({}))),
             LayersEvent::Footer(LayersFooterAction::NewGroup { .. }) if !selected.is_empty() => out.push(("object.group", json!({"ids": selected}))),
             LayersEvent::Footer(LayersFooterAction::Delete { .. }) => match tree.selection.active {
@@ -378,6 +416,24 @@ fn drop_commands(doc: &Document, rows: &[Key], target: Key, position: LayerPosit
     }
 }
 
+/// Group and Ungroup under the list: the panel's own footer has New Group but no way back, and a selected group is
+/// ungrouped here. Both run the registered commands (`object.group`, `object.ungroup`), so they undo and script like the
+/// menu's.
+fn group_buttons(app: &mut DesignApp, ui: &mut egui::Ui, tree: &DocTree) {
+    let Some(doc) = app.session.active().map(|s| s.doc.clone()) else { return };
+    let selected = ids_of(&tree.selection.layers);
+    let grouped = selected.iter().any(|id| doc.item(ItemId(*id)).is_some_and(|it| matches!(it.content, Content::Group { .. })));
+    let (group_label, ungroup_label) = (super::tr(app, "Group"), super::tr(app, "Ungroup"));
+    ui.horizontal(|ui| {
+        if ui.add_enabled(selected.len() > 1, egui::Button::new(group_label)).clicked() {
+            let _ = app.run("object.group", json!({"ids": selected}));
+        }
+        if ui.add_enabled(grouped, egui::Button::new(ungroup_label)).clicked() {
+            let _ = app.run("object.ungroup", json!({"ids": selected}));
+        }
+    });
+}
+
 /// Draws the panel and runs what the user did through the command registry.
 pub(crate) fn show(app: &mut DesignApp, ui: &mut egui::Ui) {
     let Some(uid) = app.session.active().map(|s| (s.uid, s.identity_epoch)) else { return };
@@ -385,6 +441,7 @@ pub(crate) fn show(app: &mut DesignApp, ui: &mut egui::Ui) {
     let mut memory: Memory = ui.data(|d| d.get_temp(memory_id)).unwrap_or_default();
     let Some(tree) = DocTree::of(app, &memory.open) else { return };
     let output = LayersPanel::new(&Tracked::new(tree.clone())).lock_column(true).show(ui);
+    group_buttons(app, ui, &tree);
     let Some(doc) = app.session.active().map(|s| s.doc.clone()) else { return };
     let run = commands(&doc, &tree, &mut memory.open, output.events);
     ui.data_mut(|d| d.insert_temp(memory_id, memory));
@@ -494,6 +551,77 @@ mod tests {
         assert_eq!(order(&app), [a, b], "`a` is now on top");
         app.run("edit.undo", json!({})).unwrap();
         assert_eq!(order(&app), [b, a]);
+    }
+
+    #[test]
+    fn rows_show_effects_fades_clips_and_image_adjustments_as_indicators() {
+        let (mut app, a, b) = scene();
+        let plain = tree(&app).info(&Key::Object(a));
+        assert!(!plain.has_effects && plain.masks.is_empty() && plain.description.is_none(), "an untouched object has no indicators");
+        app.run("selection.set", json!({"ids": [a]})).unwrap();
+        app.run("object.dropShadow", json!({"on": true})).unwrap();
+        app.run("object.gradientFeather", json!({"ids": [a], "from": [0, 0], "to": [10, 0]})).unwrap();
+        let info = tree(&app).info(&Key::Object(a));
+        assert!(info.has_effects && info.effect_kinds.contains(&craft_layers::ui::filter::EffectKind::DropShadow), "fx indicator: {info:?}");
+        assert!(info.masks.iter().any(|m| m.part == LayerPart::LayerMask), "a gradient fade shows as a mask");
+        assert!(!tree(&app).info(&Key::Object(b)).has_effects, "and only on the object that has it");
+        // Turning the effect off takes the indicator away again: the row reads the document, it keeps no state.
+        app.run("object.dropShadow", json!({"on": false})).unwrap();
+        assert!(!tree(&app).info(&Key::Object(a)).has_effects);
+    }
+
+    #[test]
+    fn an_adjusted_image_row_says_so_and_goes_back_when_the_adjustments_are_reset() {
+        let (mut app, _, _) = scene();
+        // A 1 x 1 PNG.
+        let png = designcraft_engine::cmd::base64_decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==");
+        let placed = app.run("file.place", json!({"base64": designcraft_engine::cmd::base64_encode(&png), "name": "p.png", "x": 0, "y": 0, "width": 50})).unwrap();
+        let id = placed["id"].as_u64().unwrap();
+        app.run("object.imageAdjust", json!({"ids": [id], "exposure": 1.0})).unwrap();
+        let info = tree(&app).info(&Key::Object(id));
+        assert!(info.has_effects && info.description.as_deref().is_some_and(|d| d.contains("adjust")), "{info:?}");
+        app.run("object.imageAdjust", json!({"ids": [id], "reset": true})).unwrap();
+        assert!(!tree(&app).info(&Key::Object(id)).has_effects);
+    }
+
+    #[test]
+    fn several_rows_select_group_and_ungroup_through_the_commands_and_undo() {
+        let (mut app, a, b) = scene();
+        let select = LayerSelect::new(SelectionChange::Set(vec![Key::Object(a), Key::Object(b)]), None);
+        apply(&mut app, vec![LayersEvent::Select(select)]);
+        assert_eq!(app.session.active().unwrap().selection.items.len(), 2, "both rows select both objects");
+        // The footer's New Group button runs `object.group` over the selection (`commands`); the button itself can't be built here.
+        app.run("object.group", json!({"ids": [a, b]})).unwrap();
+        let top = order(&app);
+        assert_eq!(top.len(), 1, "the two objects are one group now: {top:?}");
+        let g = top[0];
+        assert!(matches!(item(&app, g).content, Content::Group { .. }));
+        assert_eq!(tree(&app).info(&Key::Object(g)).kind, LayerKind::Group, "the row is a group, not a layer or a plain object");
+        app.run("selection.set", json!({"ids": [g]})).unwrap();
+        app.run("object.ungroup", json!({"ids": [g]})).unwrap();
+        assert_eq!(order(&app).len(), 2, "ungrouped, the members are back as objects");
+        app.run("edit.undo", json!({})).unwrap();
+        assert_eq!(order(&app), [g], "one undo regroups");
+    }
+
+    #[test]
+    fn the_delete_key_removes_the_selected_rows_in_one_undo_step() {
+        let (mut app, a, b) = scene();
+        app.run("selection.set", json!({"ids": [a]})).unwrap();
+        apply(&mut app, vec![LayersEvent::Delete(vec![LayerRowKey::Layer(Key::Object(a))])]);
+        assert_eq!(order(&app), [b], "`a` is gone, `b` is not");
+        app.run("edit.undo", json!({})).unwrap();
+        assert_eq!(order(&app), [b, a], "and one undo brings it back where it was");
+    }
+
+    #[test]
+    fn renaming_a_row_renames_the_object_and_undo_restores_the_name() {
+        let (mut app, a, _) = scene();
+        let before = tree(&app).info(&Key::Object(a)).name;
+        apply(&mut app, vec![LayersEvent::rename(Key::Object(a), "Hero art")]);
+        assert_eq!(tree(&app).info(&Key::Object(a)).name, "Hero art");
+        app.run("edit.undo", json!({})).unwrap();
+        assert_eq!(tree(&app).info(&Key::Object(a)).name, before);
     }
 
     #[test]

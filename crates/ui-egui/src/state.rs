@@ -287,9 +287,13 @@ pub struct UiState {
     /// Session-only so panels never stay hidden across restarts.
     #[serde(skip)]
     pub hidden_panels: u8,
-    /// Standard Mode's window layout and workspace. Session-only: Expert Mode, the full interface, is the default.
+    /// Standard Mode's window layout and workspace (session-only; which mode is on is `standard_mode`, which is saved).
     #[serde(skip)]
     pub standard: crate::standard::StandardUi,
+    /// The interface the author last chose (`true`: Standard Mode, `false`: Expert Mode); none until they choose. Saved
+    /// with the other preferences, so the app opens in the mode it was left in, and Standard Mode on a new installation
+    /// (see [`UiState::start_in_saved_mode`]).
+    pub standard_mode: Option<bool>,
     /// "Don't show again" in the warning before deleting pages that contain objects.
     pub skip_delete_pages_warning: bool,
     /// The Pages panel's parents part as its divider was last dragged, and the height the two
@@ -518,6 +522,7 @@ impl Default for UiState {
             flattener_preview: false,
             hidden_panels: 0,
             standard: crate::standard::StandardUi::default(),
+            standard_mode: None,
             skip_delete_pages_warning: false,
             pages_parents_height: None,
             pages_selected_parent: None,

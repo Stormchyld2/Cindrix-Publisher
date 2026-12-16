@@ -14,6 +14,18 @@ pub struct ReadPreferences {
 }
 
 impl UiState {
+    /// Opens the window in the interface the author last chose: Standard Mode when they never chose, as on a new
+    /// installation, Expert Mode (the complete DesignCraft interface) when that was their last choice. The app calls this
+    /// once, after loading its preferences. `Default` stays Expert Mode, which the upstream panel tests expect.
+    pub fn start_in_saved_mode(&mut self) {
+        self.standard.mode = self.standard_mode.unwrap_or(true);
+    }
+
+    /// Records the interface now showing as the one to open in next time.
+    pub fn remember_mode(&mut self) {
+        self.standard_mode = Some(self.standard.mode);
+    }
+
     /// Read saved preferences, discarding only unreadable optional docking metadata.
     /// A layout from a newer craft-ui version must not reset unrelated settings or named workspaces.
     pub fn from_preferences_json(bytes: &[u8]) -> serde_json::Result<Self> {
@@ -243,3 +255,47 @@ fn migrate(
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod mode_tests {
+    use crate::UiState;
+
+    #[test]
+    fn a_new_installation_opens_in_standard_mode_and_the_last_choice_is_remembered() {
+        let mut ui = UiState::default();
+        assert!(!ui.standard.mode, "the plain default is Expert Mode, which the existing panel tests build on");
+        ui.start_in_saved_mode();
+        assert!(ui.standard.mode, "no choice saved: Standard Mode");
+
+        ui.standard.mode = false;
+        ui.remember_mode();
+        let saved = serde_json::to_vec_pretty(&ui).unwrap();
+        let mut next_launch = UiState::from_preferences_json(&saved).unwrap();
+        next_launch.start_in_saved_mode();
+        assert!(!next_launch.standard.mode, "left in Expert Mode, it opens in Expert Mode");
+
+        next_launch.standard.mode = true;
+        next_launch.remember_mode();
+        let mut third = UiState::from_preferences_json(&serde_json::to_vec(&next_launch).unwrap()).unwrap();
+        third.start_in_saved_mode();
+        assert!(third.standard.mode, "and back again");
+    }
+
+    #[test]
+    fn preferences_saved_before_the_choice_existed_still_load_and_open_in_standard_mode() {
+        let mut old = serde_json::to_value(UiState::default()).unwrap();
+        old.as_object_mut().unwrap().remove("standardMode");
+        let mut ui = UiState::from_preferences_json(&serde_json::to_vec(&old).unwrap()).unwrap();
+        ui.start_in_saved_mode();
+        assert!(ui.standard.mode);
+    }
+
+    #[test]
+    fn switching_modes_by_command_records_the_choice() {
+        let mut app = crate::DesignApp::new_for_panel_tests(designcraft_engine::Session::new(), crate::Services::default());
+        app.run("app.standardMode", serde_json::json!({})).unwrap();
+        assert_eq!(app.ui.standard_mode, Some(true));
+        app.run("app.expertMode", serde_json::json!({})).unwrap();
+        assert_eq!(app.ui.standard_mode, Some(false));
+    }
+}
