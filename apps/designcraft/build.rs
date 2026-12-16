@@ -86,11 +86,11 @@ fn main() {
     }
     let mut res = winresource::WindowsResource::new();
     res.set_icon(build_channel::windows_icon_path(nightly))
-        .set("ProductName", if nightly { "DesignCraft Nightly" } else { "DesignCraft" })
-        .set("FileDescription", if nightly { "DesignCraft Nightly page layout" } else { "DesignCraft page layout" })
+        .set("ProductName", if nightly { "Cindrix Publisher Nightly" } else { "Cindrix Publisher" })
+        .set("FileDescription", if nightly { "Cindrix Publisher Nightly" } else { "Cindrix Publisher, book and page layout" })
         .set("CompanyName", "Learning Machines LLC")
-        .set("LegalCopyright", "Copyright (c) the DesignCraft authors. MIT OR Apache-2.0.")
-        .set("OriginalFilename", "designcraft.exe")
+        .set("LegalCopyright", "Cindrix Publisher, built on DesignCraft. Copyright (c) the DesignCraft authors. MIT OR Apache-2.0.")
+        .set("OriginalFilename", "designcraft.exe") // the file is renamed in the portable distribution; the crate keeps its name
         .set("InternalName", "designcraft");
     if nightly {
         // The Launcher checks the PE ProductVersion against the exact feed identity, not FileVersion.

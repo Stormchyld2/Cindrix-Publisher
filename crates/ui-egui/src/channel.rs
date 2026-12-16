@@ -36,7 +36,7 @@ impl Channel {
     /// The name About, captions and dialogs show.
     pub fn name(self) -> &'static str {
         match self {
-            Self::Stable => "DesignCraft",
+            Self::Stable => "Cindrix Publisher",
             Self::NightlyV1 => "DesignCraft Nightly",
         }
     }
@@ -104,7 +104,7 @@ mod tests {
     #[test]
     fn the_default_is_the_stable_identity() {
         assert_eq!(current(), Channel::Stable, "the web build and tests never select a channel");
-        assert_eq!(name(), "DesignCraft");
+        assert_eq!(name(), "Cindrix Publisher");
         assert_eq!(version(), env!("CARGO_PKG_VERSION"));
         assert_eq!(commit(), None);
     }

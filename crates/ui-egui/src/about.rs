@@ -1,4 +1,4 @@
-//! Help › About DesignCraft: tabs About · Contributors · Models. About is the splash with the
+//! Help › About Cindrix Publisher: tabs About · Contributors · Models. About is the splash with the
 //! ArtCraft mark, version, and community links (Discord first and largest), plus the other ArtCraft
 //! apps; Contributors and Models are the compiled-in credits (`crate::credits`).
 
@@ -136,7 +136,7 @@ mod framework {
         let tab = app.ui.about_tab;
         let mut next_tab = tab;
         let shown = egui::Area::new(egui::Id::unique("about_framework_host")).order(egui::Order::Foreground).show(ctx, |ui| {
-            FrameworkDialog::new(tr("About DesignCraft"))
+            FrameworkDialog::new(tr("About Cindrix Publisher"))
                 .id_salt("about_dialog")
                 .opened(Bind::bound(&mut opened))
                 .backdrop(Backdrop::None)
@@ -151,7 +151,7 @@ mod framework {
                 .show(ui, |ui, _| {
                     Stack::new().id_salt("about").fill_width().show(ui, |ui, _| {
                         let entries: Vec<Entry<String>> = ABOUT_TABS.iter().enumerate().map(|(i, l)| Entry::new(i.to_string(), tr(l))).collect();
-                        let out = Segmented::new(tr("About DesignCraft"), Bind::given(tab.to_string()), &entries).id_salt("about_tabs").show(ui);
+                        let out = Segmented::new(tr("About Cindrix Publisher"), Bind::given(tab.to_string()), &entries).id_salt("about_tabs").show(ui);
                         if let Some(picked) = out.events.committed().and_then(|v| v.parse::<u8>().ok()) {
                             next_tab = picked;
                         }
@@ -182,11 +182,9 @@ mod framework {
             .show(ui);
         // The channel's own name and version: DesignCraft (stable) or DesignCraft Nightly.
         let channel = crate::channel::current();
-        let app_name = match channel {
-            crate::channel::Channel::Stable => tr("DesignCraft"),
-            crate::channel::Channel::NightlyV1 => channel.name().to_string(),
-        };
+        let app_name = channel.name().to_string();
         Text::new(app_name).role(TypeRole::Title).sizing(Sizing::FillWidth).show(ui);
+        Text::new(tr("Built on DesignCraft. MIT or Apache-2.0.")).sizing(Sizing::FillWidth).show(ui);
         let version = format!("{} {}", tr("Version"), crate::channel::version());
         Row::new().id_salt("about_version_row").wrap(true).show(ui, |ui, _| {
             SelectableText::spans(tr("Version"), vec![Span::new(version.as_str()).muted()]).id_salt("about_version").multiline().show(ui);

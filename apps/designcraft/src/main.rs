@@ -668,7 +668,9 @@ fn main() -> std::process::ExitCode {
                     // Installed and updated by the Launcher: never check the stable feed from here.
                     app.set_updates_managed(Some("ArtCraft Launcher"));
                 } else {
-                    app.set_startup_update_check(true);
+                    // Cindrix Publisher is offline-first: no automatic update check, and Help > Check for Updates
+                    // says updates are installed by hand instead of reaching for the network.
+                    app.set_updates_managed(Some("the author, by hand (Cindrix Publisher never checks for updates online)"));
                 }
                 if let Some(line) = restarted.or_else(|| created.status_line()) {
                     app.status(line);
