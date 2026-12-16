@@ -10,7 +10,7 @@ use craft_wordmodel::props::{Align as WordAlign, CharProps as WordCharProps, Num
 use craft_wordmodel::section::NumFormat;
 use craft_wordmodel::styles::{StyleKind, StyleSheet};
 use designcraft_doc::story::{BASIC_PARAGRAPH, CharRun, NO_CHAR_STYLE};
-use designcraft_doc::{CharAttrs, CharFormat, ListCounter, ListType, NumberStyle, ParaAttrs, ParaFormat, ParaProps, Story, StoryId, Table};
+use designcraft_doc::{CharAttrs, CharFormat, ListCounter, ListType, NumberStyle, ParaAttrs, ParaFormat, ParaProps, Story, StoryId, Table, TablePlacement};
 
 use crate::{ImportError, Imported, ImportedStyle};
 
@@ -692,6 +692,15 @@ fn append_blocks(ctx: &mut ImportContext<'_>, blocks: &[std::sync::Arc<Block>], 
                 if !rows.is_empty() {
                     let id = st.tables.keys().next_back().copied().unwrap_or(0).saturating_add(1);
                     let mut t = Table::from_strings(id, &rows, 300.0, &ParaFormat::default(), &CharFormat::default());
+                    // An imported table fits the column it lands in, its columns sized by their content.
+                    t.options.auto_widths = true;
+                    // Leading rows the source marks as header (a Markdown table's first row, a Word
+                    // repeating header) are header rows, so they repeat where the table continues.
+                    let lead = table.rows.iter().take_while(|r| !r.cells.is_empty() && r.props.header).count();
+                    if lead > 0 && lead < rows.len() {
+                        t.set_header_footer(lead, 0);
+                    }
+                    t.options.placement = TablePlacement::FitColumn;
                     // The same cells' runs, to put their character formats back.
                     for (r, row) in table.rows.iter().enumerate() {
                         for (c, cell) in row.cells.iter().enumerate() {

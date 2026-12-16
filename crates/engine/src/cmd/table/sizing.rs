@@ -33,6 +33,7 @@ pub(super) fn set_col_width(s: &mut Session, p: &Value) -> Result<Value> {
         for c in &mut t.columns[g.range.c0..=g.range.c1] {
             c.width = w;
         }
+        t.options.auto_widths = false;
         ok()
     })
 }
@@ -145,6 +146,7 @@ pub(super) fn resize_border(s: &mut Session, p: &Value) -> Result<Value> {
             for (c, w) in t.columns.iter_mut().zip(&new) {
                 c.width = *w;
             }
+            t.options.auto_widths = false;
         } else {
             for (i, (r, h)) in t.rows.iter_mut().zip(&new).enumerate() {
                 // Only the rows the drag changed take the new height.
@@ -223,6 +225,7 @@ pub(super) fn distribute_cols(s: &mut Session, p: &Value) -> Result<Value> {
         let cols = &mut t.columns[g.range.c0..=g.range.c1];
         let avg = cols.iter().map(|c| c.width).sum::<f64>() / cols.len() as f64;
         cols.iter_mut().for_each(|c| c.width = avg);
+        t.options.auto_widths = false;
         ok()
     })
 }

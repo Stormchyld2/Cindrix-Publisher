@@ -474,6 +474,7 @@ pub fn check_document(d: &Document, cache: &Cache, document: Option<&std::path::
             });
         }
     }
+    out.extend(super::preflight_tables::table_issues(d, cache));
     // Nested note and cell text uses paragraph rules too.
     super::fonts::for_each_story(d, &mut |story| {
         let ranges = story.para_ranges();

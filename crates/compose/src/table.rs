@@ -8,7 +8,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use designcraft_doc::{Align, Cell, CellStroke, Document, ItemId, ParaProps, RowHeightMode, Table, TextFrameOptions, VerticalJustification};
+use designcraft_doc::{Align, Cell, CellStroke, Document, ItemId, ParaProps, RowHeightMode, Table, TablePlacement, TextFrameOptions, VerticalJustification};
 use designcraft_geom::{Point, Rect};
 
 use crate::{ComposeOptions, ComposedStory, Cursor, FrameSpec, Line};
@@ -371,17 +371,50 @@ pub(crate) fn place_table(
     if cur.fi >= frames.len() || table.nrows() == 0 || table.ncols() == 0 {
         return false;
     }
-    let col_rect = |cur: &Cursor| cur.clip(cols[cur.fi][cur.col.min(cols[cur.fi].len() - 1)]);
+    let placement = table.options.placement;
+    // A table set across the columns, or on a frame of its own, starts at the top of a frame and
+    // is never beside text: anything already in the frame (another column included) would be
+    // overprinted by it. Text resumes on the next frame, as after a spanning paragraph.
+    let whole_frame = matches!(placement, TablePlacement::SpanColumns | TablePlacement::OwnPage);
+    if whole_frame && (cur.last_baseline.is_some() || cur.col > 0) {
+        cur.next_frame();
+        if cur.fi >= frames.len() {
+            return false;
+        }
+    }
+    let col_rect = |cur: &Cursor| {
+        let col = cur.clip(cols[cur.fi][cur.col.min(cols[cur.fi].len() - 1)]);
+        if whole_frame { crate::span_rect(&cols[cur.fi], col, designcraft_doc::SpanColumns::Span(0)) } else { col }
+    };
     let mut col = col_rect(cur);
-    // Column widths as set: a table wider than the measure runs past the frame's edge, as in
-    // InDesign (it isn't overset and doesn't shrink).
+    // Column widths as set: with `AsSet` a table wider than the measure runs past the frame's edge,
+    // as in InDesign (it isn't overset and doesn't shrink). The other placements fit the table to
+    // the column (or the frame, or the width asked for) by scaling its columns together, so their
+    // proportions stay as set. Widths worked out from the content (`auto_widths`) are allotted afresh to the room there is.
     let avail = (col.width() - pp.left_indent - pp.right_indent).max(1.0);
-    let widths: Vec<f64> = table.columns.iter().map(|c| c.width).collect();
+    let mut widths: Vec<f64> = table.columns.iter().map(|c| c.width).collect();
+    let set_total: f64 = widths.iter().sum();
+    let target = match placement {
+        TablePlacement::AsSet => None,
+        TablePlacement::FitColumn | TablePlacement::SpanColumns | TablePlacement::OwnPage => Some(avail),
+        TablePlacement::Custom { width, offset } => Some(width.min((avail - offset.max(0.0)).max(1.0)).max(1.0)),
+    };
+    if let Some(target) = target {
+        let custom = matches!(placement, TablePlacement::Custom { .. });
+        if table.options.auto_widths {
+            widths = table.auto_widths_for(target);
+        } else if set_total > 0.0 && (custom || set_total > target) {
+            // Widths set by hand stay as set unless they are wider than the room (or a width was asked for).
+            let k = target / set_total;
+            widths.iter_mut().for_each(|w| *w *= k);
+        }
+    }
     let total_w: f64 = widths.iter().sum();
     let x_off = pp.left_indent
-        + match pp.align {
-            Align::Center | Align::CenterJustified => (avail - total_w) / 2.0,
-            Align::Right | Align::RightJustified => avail - total_w,
+        + match (placement, pp.align) {
+            (TablePlacement::Custom { offset, .. }, _) => offset.max(0.0),
+            (_, Align::Center | Align::CenterJustified) => (avail - total_w) / 2.0,
+            (_, Align::Right | Align::RightJustified) => avail - total_w,
             _ => 0.0,
         }
         .max(0.0);
@@ -584,6 +617,10 @@ pub(crate) fn place_table(
     cur.last_baseline = Some(y);
     cur.last_descent = 0.0;
     cur.pending = o.space_after;
+    if whole_frame {
+        // The frame is the table's: whatever follows is set on the next one.
+        cur.next_frame();
+    }
     true
 }
 

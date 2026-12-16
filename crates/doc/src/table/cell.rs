@@ -370,6 +370,42 @@ pub struct TableOptions {
     pub row_strokes: Option<AltStrokes>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub column_strokes: Option<AltStrokes>,
+    /// Where the table sits relative to the text columns it is set in. Absent in files written
+    /// before it existed, which read as [`TablePlacement::AsSet`], so their tables compose as before.
+    #[serde(skip_serializing_if = "TablePlacement::is_as_set")]
+    pub placement: TablePlacement,
+    /// The column widths are worked out from the cells' content for the width the table is set in
+    /// (see `Table::auto_widths_for`), not taken as set. Imported tables start this way; any manual
+    /// column width turns it off.
+    #[serde(skip_serializing_if = "is_false")]
+    pub auto_widths: bool,
+}
+
+fn is_false(b: &bool) -> bool {
+    !*b
+}
+
+/// How a table's width relates to the column (or frame) it is set in.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum TablePlacement {
+    /// The column widths as set; a table wider than the column runs past it (the historical behaviour).
+    #[default]
+    AsSet,
+    /// Scaled to the width of the column that holds it: the default for imported tables.
+    FitColumn,
+    /// Scaled to the width of all the frame's columns, set across them like a spanning paragraph.
+    SpanColumns,
+    /// `width` points wide, `offset` points in from the column's left edge.
+    Custom { width: f64, offset: f64 },
+    /// Scaled to the frame's full text width on a frame of its own: for tables too big for a column.
+    OwnPage,
+}
+
+impl TablePlacement {
+    pub fn is_as_set(&self) -> bool {
+        matches!(self, TablePlacement::AsSet)
+    }
 }
 
 fn no_borders(borders: &[Option<CellStroke>; 4]) -> bool {
@@ -396,6 +432,8 @@ impl Default for TableOptions {
             alt_cols: None,
             row_strokes: None,
             column_strokes: None,
+            placement: TablePlacement::AsSet,
+            auto_widths: false,
         }
     }
 }

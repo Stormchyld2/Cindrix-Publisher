@@ -54,6 +54,7 @@ mod paths;
 mod pdflayers;
 mod place_text;
 pub mod preflight;
+mod preflight_tables;
 mod prefs;
 mod prepress;
 mod print;

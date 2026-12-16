@@ -4,7 +4,7 @@
 
 use std::collections::BTreeMap;
 
-use designcraft_doc::{CharFormat, ParaFormat, Story, StoryId, Table};
+use designcraft_doc::{CharFormat, ParaFormat, Story, StoryId, Table, TablePlacement};
 
 use crate::{ImportError, Imported};
 
@@ -186,7 +186,9 @@ pub(crate) fn table_from_cells(cells: Vec<(usize, usize, String)>, cut: bool, mu
     }
     let mut story = Story::new(StoryId(0));
     let width = 72.0 * ncols_kept as f64;
-    let table = Table::from_strings(1, &rows, width, &ParaFormat::default(), &CharFormat::default());
+    let mut table = Table::from_strings(1, &rows, width, &ParaFormat::default(), &CharFormat::default());
+    table.options.auto_widths = true;
+    table.options.placement = TablePlacement::FitColumn;
     story.insert_table(0, table);
     Imported { story, para_styles: vec![], char_styles: vec![], default_para: None, warnings }
 }

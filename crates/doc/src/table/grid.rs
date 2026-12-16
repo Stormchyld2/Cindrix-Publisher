@@ -69,6 +69,47 @@ impl Table {
         t
     }
 
+    /// Share `total` points among the columns by what their cells hold, as a browser lays out an
+    /// automatic table: each column first gets the width of its longest word (its least), then the
+    /// rest of `total` goes to the columns in proportion to how much more they would take to set
+    /// their entries on one line (their most, bounded so a paragraph of prose cannot starve the
+    /// others). When `total` is less than the least widths together, they shrink in proportion and
+    /// words will break; [`Table::columns_fit_words`] says whether that happened. A cell that spans
+    /// columns says nothing about any one of them and is left out. Widths come from the cell
+    /// padding and an average glyph at a typical body size (the type size is a style's, not the
+    /// table's), so they are an estimate that the column scaling at composition then keeps in proportion.
+    pub fn auto_widths_for(&self, total: f64) -> Vec<f64> {
+        let (least, most) = self.content_widths();
+        allot(&least, &most, total).into_iter().map(|w| w.max(3.0)).collect()
+    }
+
+    /// Whether `total` points are enough for every column to hold its longest word.
+    pub fn columns_fit_words(&self, total: f64) -> bool {
+        let (least, _) = self.content_widths();
+        total + 0.5 >= least.iter().sum::<f64>()
+    }
+
+    /// Each column's least and most width, estimated (see [`Table::auto_widths_for`]).
+    fn content_widths(&self) -> (Vec<f64>, Vec<f64>) {
+        const GLYPH: f64 = 0.55 * 11.0;
+        const LINE: usize = 24;
+        let nc = self.ncols().max(1);
+        let (mut least, mut most) = (vec![0.0f64; nc], vec![0.0f64; nc]);
+        for (i, cell) in self.cells.iter().enumerate() {
+            if cell.col_span > 1 {
+                continue;
+            }
+            let text = cell.text.text.as_str();
+            let pad = cell.insets[1] + cell.insets[3];
+            let word = text.split_whitespace().map(|w| w.chars().count()).max().unwrap_or(0) as f64;
+            let line = text.chars().count().min(LINE) as f64;
+            let c = i % nc;
+            least[c] = least[c].max(word * GLYPH + pad);
+            most[c] = most[c].max(line.max(word) * GLYPH + pad);
+        }
+        (least, most)
+    }
+
     pub fn nrows(&self) -> usize {
         self.rows.len()
     }
@@ -252,4 +293,25 @@ impl Table {
         }
         Ok(())
     }
+}
+
+/// `total` shared among columns with these least and most widths.
+fn allot(least: &[f64], most: &[f64], total: f64) -> Vec<f64> {
+    let least_sum: f64 = least.iter().sum();
+    if least_sum <= 0.0 || total <= 0.0 {
+        return vec![total.max(0.0) / least.len().max(1) as f64; least.len()];
+    }
+    if total <= least_sum {
+        return least.iter().map(|l| total * l / least_sum).collect();
+    }
+    let extra = total - least_sum;
+    let room: f64 = least.iter().zip(most).map(|(l, m)| (m - l).max(0.0)).sum();
+    if room <= 0.0 {
+        return least.iter().map(|l| l + extra * l / least_sum).collect();
+    }
+    // Columns take the room they want first; what is left over is shared by their most widths.
+    let given = extra.min(room);
+    let spare = extra - given;
+    let most_sum: f64 = most.iter().sum();
+    least.iter().zip(most).map(|(l, m)| l + given * (m - l).max(0.0) / room + spare * m / most_sum).collect()
 }

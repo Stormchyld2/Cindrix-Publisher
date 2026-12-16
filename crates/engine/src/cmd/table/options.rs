@@ -43,6 +43,21 @@ pub(super) fn options(s: &mut Session, p: &Value) -> Result<Value> {
         if let Some(b) = p.get("repeatFooter").and_then(Value::as_bool) {
             o.repeat_footer = b;
         }
+        // Where the table sits relative to the columns: `{kind: asSet | fitColumn | spanColumns |
+        // custom (+ width, offset) | ownPage}`. A width asked for must be a positive number.
+        if let Some(v) = p.get("placement") {
+            let placement: designcraft_doc::TablePlacement = serde_json::from_value(v.clone()).map_err(|e| bad("table.options", format!("placement: {e}")))?;
+            if let designcraft_doc::TablePlacement::Custom { width, offset } = placement
+                && !(width.is_finite() && width > 0.0 && offset.is_finite())
+            {
+                return Err(bad("table.options", "placement: a custom table needs a positive `width` and a finite `offset`"));
+            }
+            o.placement = placement;
+        }
+        // Column widths worked out from the content (true), or the widths as set (false).
+        if let Some(b) = p.get("autoWidths").and_then(Value::as_bool) {
+            o.auto_widths = b;
+        }
         if let Some(v) = p.get("altRows") {
             o.alt_rows = parse_alt(v);
         }

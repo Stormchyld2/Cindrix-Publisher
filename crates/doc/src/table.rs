@@ -22,7 +22,7 @@ mod grid;
 mod merge;
 mod story;
 
-pub use cell::{AltFills, AltStrokes, Cell, CellDiagonal, CellStroke, Column, DiagonalLines, Row, RowHeightMode, RowKind, TableOptions};
+pub use cell::{AltFills, AltStrokes, Cell, CellDiagonal, CellStroke, Column, DiagonalLines, Row, RowHeightMode, RowKind, TableOptions, TablePlacement};
 pub use grid::CellRange;
 
 /// Most rows a table holds, as InDesign allows.
@@ -114,6 +114,44 @@ mod tests {
         let all_header = Table::new(6, 1, 1, MAX_TABLE_ROWS * 2, MAX_TABLE_ROWS * 2, 100.0);
         assert!(all_header.rows.len() <= MAX_TABLE_ROWS, "{} rows", all_header.rows.len());
         assert!(all_header.rows.iter().any(|r| r.kind == RowKind::Body), "a body row survives");
+    }
+
+    /// A file written before `placement` and `autoWidths` existed reads as it always composed, and a
+    /// table that uses neither writes none of it, so older readers see an unchanged file.
+    #[test]
+    fn a_table_saved_before_placement_existed_reads_as_set_and_writes_nothing_new() {
+        let t = Table::new(1, 2, 2, 0, 0, 100.0);
+        let mut json = serde_json::to_value(&t).unwrap();
+        assert!(json["options"].get("placement").is_none() && json["options"].get("autoWidths").is_none(), "{json}");
+        let old: Table = serde_json::from_value(json.clone()).unwrap();
+        assert_eq!(old.options.placement, TablePlacement::AsSet);
+        assert!(!old.options.auto_widths);
+        json["options"]["placement"] = serde_json::json!({"kind": "custom", "width": 120.0, "offset": 4.0});
+        json["options"]["autoWidths"] = serde_json::json!(true);
+        let new: Table = serde_json::from_value(json).unwrap();
+        assert_eq!(new.options.placement, TablePlacement::Custom { width: 120.0, offset: 4.0 });
+        assert!(new.options.auto_widths);
+        let back = serde_json::to_value(&new).unwrap();
+        assert_eq!(back["options"]["placement"]["kind"], "custom");
+    }
+
+    /// Automatic widths give every column its longest word, then share what is left by how much
+    /// more each would take, and do not let a paragraph of prose starve the short columns.
+    #[test]
+    fn automatic_widths_keep_short_columns_whole_and_share_the_rest() {
+        let (para, fmt) = (ParaFormat::default(), CharFormat::default());
+        let data = vec![
+            vec!["Roll".to_owned(), "Result".to_owned(), "Each operative rolls a die and adds their Signal score twice".to_owned()],
+            vec!["1-2".to_owned(), "Setback".to_owned(), "Gain one Strain".to_owned()],
+        ];
+        let t = Table::from_strings(1, &data, 300.0, &para, &fmt);
+        let w = t.auto_widths_for(160.0);
+        assert!((w.iter().sum::<f64>() - 160.0).abs() < 0.01, "the room is used exactly: {w:?}");
+        assert!(w[0] < w[1] && w[1] < w[2], "wider text, wider column: {w:?}");
+        assert!(t.columns_fit_words(160.0), "all three keep their longest word");
+        assert!(!t.columns_fit_words(30.0), "30 pt cannot");
+        let tight = t.auto_widths_for(40.0);
+        assert!((tight.iter().sum::<f64>() - 40.0).abs() < 0.01, "too little room shrinks them together: {tight:?}");
     }
 
     #[test]

@@ -336,6 +336,7 @@ pub(super) const TABLE: &[(&str, &str)] = &[
     ("Custom Page Size…", "Anpassad sidstorlek…"),
     ("Edit Page", "Redigera sida"),
     ("Adjust Layout", "Anpassa layout"),
+    ("Adjust Layout…", "Anpassa layout…"),
     ("Smart Guides", "Smarta stödlinjer"),
     ("Lock Guides", "Lås stödlinjer"),
     ("Show Document Grid", "Visa dokumentrutnät"),
