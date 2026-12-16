@@ -29,7 +29,7 @@ mod scroll;
 mod swatch_drop;
 mod text_overlay;
 mod tool_overlays;
-mod view;
+pub(crate) mod view;
 
 use column_guides::{COLUMN_DRAG, ColumnDrag, column_guide_at, spread_x_across};
 #[cfg(test)]

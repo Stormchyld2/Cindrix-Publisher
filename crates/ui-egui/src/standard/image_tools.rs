@@ -49,8 +49,9 @@ pub(crate) fn quick_actions() -> Vec<(&'static str, &'static str, Value)> {
     ]
 }
 
-pub(crate) fn show(app: &mut DesignApp, ui: &mut Ui) {
-    let Some((id, adjust)) = selected_adjust(app) else {
+/// The Properties tab's picture buttons: replace, flip, rotate and the resets.
+pub(crate) fn show_quick(app: &mut DesignApp, ui: &mut Ui) {
+    let Some((id, _)) = selected_adjust(app) else {
         ui.label(RichText::new(super::tr(app, "Select a picture to replace, transform, crop or adjust it.")).weak());
         return;
     };
@@ -65,8 +66,18 @@ pub(crate) fn show(app: &mut DesignApp, ui: &mut Ui) {
             }
         }
     });
+}
+
+/// The adjustment sliders (the Adjustments tab). `framed` wraps them in a collapsing header.
+pub(crate) fn show_adjustments(app: &mut DesignApp, ui: &mut Ui, framed: bool) {
+    let Some((id, adjust)) = selected_adjust(app) else {
+        if !framed {
+            ui.label(RichText::new(super::tr(app, "Select a picture to adjust it.")).weak());
+        }
+        return;
+    };
     ui.add_space(4.0);
-    egui::CollapsingHeader::new(super::tr(app, "Adjustments")).default_open(true).show(ui, |ui| {
+    let body = |ui: &mut Ui, app: &mut DesignApp| {
         for (label, key, lo, hi) in SLIDERS {
             let mut v = value_of(&adjust, key);
             let r = ui.add(egui::Slider::new(&mut v, *lo..=*hi).text(super::tr(app, label)));
@@ -79,7 +90,13 @@ pub(crate) fn show(app: &mut DesignApp, ui: &mut Ui) {
         if ui.checkbox(&mut grey, super::tr(app, "Black and white")).changed() {
             let _ = app.run("object.imageAdjust", json!({"ids": [id], "grayscale": grey}));
         }
-    });
+    };
+    if framed {
+        let title = super::tr(app, "Adjustments");
+        egui::CollapsingHeader::new(title).default_open(true).show(ui, |ui| body(ui, app));
+    } else {
+        body(ui, app);
+    }
 }
 
 #[cfg(test)]

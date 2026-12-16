@@ -35,6 +35,8 @@ designcraft-compose = { workspace = true }
 designcraft-render = { workspace = true }
 designcraft-tools = { workspace = true }
 designcraft-engine = { workspace = true }
+designcraft-format = { workspace = true }
+chrono = { workspace = true }
 designcraft-textimport = { workspace = true }
 craft-prepress = { workspace = true }
 # The PDF export settings choices (ids and labels) the Export PDF dialog lists.
@@ -49,6 +51,8 @@ unicode-bidi = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 log = { workspace = true }
+# Decodes the PNG brand artwork the Standard Mode screens draw (already used by the engine; one licence list entry).
+image = { workspace = true, features = ["png", "jpeg"] }
 
 [dev-dependencies]
 # egui 0.37 no longer enables `default_fonts` for library consumers; egui_kittest disables

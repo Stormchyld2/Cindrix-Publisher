@@ -13,6 +13,15 @@ use designcraft_ui_egui::{ControlRequest, DesignApp, Services};
 
 static READY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
+/// `UI_SHOT_SIZE=WxH` (points) overrides the 1440x900 window.
+fn size_from_env() -> egui::Vec2 {
+    let parsed = std::env::var("UI_SHOT_SIZE").ok().and_then(|v| v.split_once('x').map(|(w, h)| (w.parse::<f32>().ok(), h.parse::<f32>().ok())));
+    match parsed {
+        Some((Some(w), Some(h))) => egui::vec2(w, h),
+        _ => egui::vec2(1440.0, 900.0),
+    }
+}
+
 fn main() {
     let path = std::env::args().nth(1).expect("usage: ui_shot script.jsonl");
     let script = std::fs::read_to_string(&path).expect("read script");
@@ -35,9 +44,9 @@ fn main() {
     app.install_framework(&ctx);
     let mut harness = egui_kittest::Harness::builder()
         .with_context(ctx)
-        .with_size(egui::vec2(1440.0, 900.0))
+        .with_size(size_from_env())
         .with_step_dt(1.0 / 60.0)
-        .with_pixels_per_point(2.0)
+        .with_pixels_per_point(std::env::var("UI_SHOT_PPP").ok().and_then(|v| v.parse().ok()).unwrap_or(2.0))
         .with_max_steps(1_000_000)
         .wgpu()
         .build_ui_state(

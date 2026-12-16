@@ -29,6 +29,11 @@ pub fn app_bar(app: &mut DesignApp, ui: &mut egui::Ui) {
     framework::app_bar(app, ui);
 }
 
+/// The caption-only title bar Standard Mode uses above its own navigation.
+pub fn standard_title_bar(app: &mut DesignApp, ui: &mut egui::Ui) {
+    framework::standard_title_bar(app, ui);
+}
+
 #[cfg(all(test, not(target_arch = "wasm32")))]
 pub(super) use framework::app_icon_image;
 
@@ -476,6 +481,30 @@ mod framework {
             }
         }
         // Close never closes the window by itself: the app runs its unsaved-documents path.
+        if close {
+            let _ = app.run("window.close", json!({}));
+        }
+        app.flush_window_commands(ui.ctx());
+    }
+
+    /// Standard Mode's title bar: only the window's caption (title, move band, caption buttons). Navigation is Cindrix's own bar.
+    pub(super) fn standard_title_bar(app: &mut DesignApp, ui: &mut egui::Ui) {
+        let t = crate::theme::Tokens::get(ui.ctx());
+        let title = match app.session.active() {
+            Some(d) => format!("{} — {}", crate::channel::name(), crate::rtl::isolate(&d.title())),
+            None => crate::channel::name().to_string(),
+        };
+        let mut close = false;
+        let resp = egui::Panel::top("app_bar").frame(egui::Frame::NONE).resizable(false).show(ui, |ui| {
+            let out = TitleBar::new().title_when_native().show_titled(ui, Title::new(title), |ui, _| {
+                    app_mark(crate::channel::current()).show(ui);
+                },
+                |_, _| {},
+            );
+            close = out.close_requested;
+        });
+        let r = resp.response.rect;
+        ui.painter().line_segment([egui::pos2(r.min.x, r.max.y), egui::pos2(r.max.x, r.max.y)], egui::Stroke::new(1.0, t.border));
         if close {
             let _ = app.run("window.close", json!({}));
         }

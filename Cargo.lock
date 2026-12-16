@@ -2728,6 +2728,7 @@ dependencies = [
 name = "designcraft-ui-egui"
 version = "0.22.0"
 dependencies = [
+ "chrono",
  "craft-automation",
  "craft-behavior",
  "craft-color-ui",
@@ -2753,6 +2754,7 @@ dependencies = [
  "designcraft-doc",
  "designcraft-engine",
  "designcraft-fonts",
+ "designcraft-format",
  "designcraft-geom",
  "designcraft-idml",
  "designcraft-render",
@@ -2762,6 +2764,7 @@ dependencies = [
  "egui-wgpu",
  "egui_extras",
  "egui_kittest",
+ "image",
  "log",
  "pollster 1.0.1",
  "raw-window-handle",

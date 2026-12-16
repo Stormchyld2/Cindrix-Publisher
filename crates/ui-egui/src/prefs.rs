@@ -19,6 +19,7 @@ impl UiState {
     /// once, after loading its preferences. `Default` stays Expert Mode, which the upstream panel tests expect.
     pub fn start_in_saved_mode(&mut self) {
         self.standard.mode = self.standard_mode.unwrap_or(true);
+        self.standard.panels = self.standard_panels.unwrap_or_default();
     }
 
     /// Records the interface now showing as the one to open in next time.

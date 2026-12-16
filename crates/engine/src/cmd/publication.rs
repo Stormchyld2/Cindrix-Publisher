@@ -201,7 +201,7 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             "Assemble Book…",
             ["File", "Publication"],
             None,
-            "{files: [manuscript paths in chapter order: .md, .txt, .docx, .rtf], theme?: id (default classic-book), title?, width?, height? (override the theme's page size, points), themesDir?} → {title, theme, pages, chapters, warnings} builds a new editable publication in the active window. A missing file or unknown theme is an error before anything is built; no manuscript text is dropped.",
+            "{files: [manuscript paths in chapter order: .md, .txt, .docx, .rtf], theme?: id (default classic-book), title?, width?, height? (override the theme's page size, points), columns?, tableSpan?, tableContinue?, toc?, runningLines?, chapterOpeners?, themeStyles? (switches, true unless noted; toc is false), themesDir?} → {title, theme, pages, chapters, warnings} builds a new editable publication in the active window. A missing file or unknown theme is an error before anything is built; no manuscript text is dropped.",
             always,
             assemble
         ),
@@ -456,6 +456,21 @@ fn assemble(s: &mut Session, p: &Value) -> Result<Value> {
     if let Some(h) = p.get("height").and_then(Value::as_f64).filter(|h| h.is_finite() && *h >= 72.0) {
         theme.page.height = h;
     }
+    if let Some(c) = p.get("columns").and_then(Value::as_u64).filter(|c| (1..=12).contains(c)) {
+        theme.page.columns = c as u32;
+    }
+    // The Automatic Composition switches (all on unless the author turns one off).
+    let on = |k: &str| p.get(k).and_then(Value::as_bool).unwrap_or(true);
+    if !on("runningLines") {
+        theme.header = None;
+        theme.footer = None;
+    }
+    if !on("chapterOpeners") {
+        theme.chapter_opener.start.clear();
+    }
+    if !on("themeStyles") {
+        theme.style_map.clear();
+    }
     let problems = validate(&theme, found.folder.as_deref());
     if !problems.is_empty() {
         return Err(bad(ID, format!("the page size does not suit this theme: {}", problems.join("; "))));
@@ -549,7 +564,7 @@ fn assemble(s: &mut Session, p: &Value) -> Result<Value> {
     // A table whose columns can't hold their longest words in one column of text is set across the columns, the
     // way a designer would, instead of shrinking the type or breaking words (tables that fit stay in their column).
     let mut spanned = 0usize;
-    if theme.page.columns > 1 {
+    if on("tableSpan") && theme.page.columns > 1 {
         let tw = theme.page.width - theme.page.margins.inside - theme.page.margins.outside;
         let col_w = (tw - theme.page.gutter * f64::from(theme.page.columns - 1)) / f64::from(theme.page.columns);
         let narrow: Vec<u64> = s.doc()?.doc.story(designcraft_doc::StoryId(story)).map(|st| st.tables.iter().filter(|(_, t)| !t.columns_fit_words(col_w)).map(|(id, _)| *id).collect()).unwrap_or_default();
@@ -558,9 +573,20 @@ fn assemble(s: &mut Session, p: &Value) -> Result<Value> {
             spanned += 1;
         }
     }
+    // Header rows repeat when a table runs onto another page (the switch can turn that off).
+    let all_tables: Vec<u64> = s.doc()?.doc.story(designcraft_doc::StoryId(story)).map(|st| st.tables.keys().copied().collect()).unwrap_or_default();
+    for id in all_tables {
+        run(s, "table.options", json!({"story": story, "table": id, "repeatHeader": on("tableContinue")}))?;
+    }
     let paginated = run(s, "text.repaginate", json!({"story": story}))?;
     if paginated.get("overset").and_then(Value::as_bool) == Some(true) {
         warnings.push("some text did not fit even after adding pages".into());
+    }
+    let toc_styles: Vec<&str> = ["Heading 1", "Heading 2"].iter().filter_map(|h| found.theme.style_map.get(*h)).map(String::as_str).collect();
+    if p.get("toc").and_then(Value::as_bool).unwrap_or(false)
+        && let Err(e) = s.execute("toc.generate", &json!({"styles": toc_styles}))
+    {
+        warnings.push(format!("the table of contents was not generated: {e}"));
     }
     let pages = s.doc()?.doc.spreads.iter().map(|sp| sp.pages.len()).sum::<usize>();
     Ok(json!({"title": title, "theme": want, "pages": pages, "chapters": files.len(), "story": story, "tablesSpanned": spanned, "warnings": warnings}))

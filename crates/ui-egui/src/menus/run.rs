@@ -285,6 +285,38 @@ fn run_ui_part1(app: &mut DesignApp, id: &str, p: &Value) -> Option<Result<Value
             app.pending_window_commands.push(egui::ViewportCommand::BeginResize(edge));
             Ok(Value::Null)
         }
+        "app.assemblySet" => {
+            let a = &mut app.ui.standard.assembly;
+            if let Some(files) = p.get("files").and_then(Value::as_array) {
+                let section = p.get("section").and_then(Value::as_u64).unwrap_or(1).min(2) as usize;
+                a.add_files(files.iter().filter_map(|f| f.as_str().map(String::from)).collect(), section);
+            }
+            if let Some(t) = p.get("title").and_then(Value::as_str) {
+                a.title = t.to_string();
+            }
+            if let Some(t) = p.get("theme").and_then(Value::as_str) {
+                a.theme = t.to_string();
+            }
+            if p.get("assemble").and_then(Value::as_bool) == Some(true) {
+                crate::standard::assembly::assemble_now(app);
+            }
+            let a = &app.ui.standard.assembly;
+            Ok(json!({"chapters": a.chapters.len(), "assembled": a.assembled.is_some(), "error": a.error}))
+        }
+        "app.workspace" => {
+            use crate::standard::Workspace;
+            let name = p.get("name").and_then(Value::as_str).unwrap_or("dashboard");
+            app.ui.standard.workspace = match name {
+                "dashboard" => Workspace::Dashboard,
+                "assembly" => Workspace::Assembly,
+                "design" => Workspace::Design,
+                "publishing" | "publish" => Workspace::Publish,
+                _ => return Some(Err("`name` is dashboard, assembly, design or publishing".into())),
+            };
+            app.ui.standard.mode = true;
+            app.ui.remember_mode();
+            Ok(json!({"workspace": name}))
+        }
         "app.standardMode" | "app.expertMode" => {
             app.ui.standard.mode = id == "app.standardMode";
             app.ui.remember_mode();

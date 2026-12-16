@@ -294,6 +294,8 @@ pub struct UiState {
     /// with the other preferences, so the app opens in the mode it was left in, and Standard Mode on a new installation
     /// (see [`UiState::start_in_saved_mode`]).
     pub standard_mode: Option<bool>,
+    /// Standard Mode's side panels as the author left them (collapsed or open, tabs), saved with the preferences.
+    pub standard_panels: Option<crate::standard::StandardPanels>,
     /// "Don't show again" in the warning before deleting pages that contain objects.
     pub skip_delete_pages_warning: bool,
     /// The Pages panel's parents part as its divider was last dragged, and the height the two
@@ -523,6 +525,7 @@ impl Default for UiState {
             hidden_panels: 0,
             standard: crate::standard::StandardUi::default(),
             standard_mode: None,
+            standard_panels: None,
             skip_delete_pages_warning: false,
             pages_parents_height: None,
             pages_selected_parent: None,

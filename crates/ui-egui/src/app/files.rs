@@ -7,6 +7,35 @@ use crate::Inbox;
 use crate::test_window;
 
 impl DesignApp {
+    /// Assembly's Add chapters: a dialog for several manuscripts (Word, Markdown, text, RTF); the chosen files join the
+    /// chapter list of the publication being assembled in `section` (0 front matter, 1 main chapters, 2 back matter).
+    #[track_caller]
+    pub(crate) fn pick_manuscripts(&mut self, section: usize) {
+        let dir = self.open_dialog_document_folder();
+        let _ = self.ask_open_many("place", file_dialogs::Bound::App, dir, move |app, paths| {
+            app.ui.standard.assembly.add_files(paths, section);
+            Ok(Value::Null)
+        });
+    }
+
+    /// Design's Add images: copies the chosen images into the design-asset library folder of category `category`.
+    #[track_caller]
+    pub(crate) fn pick_assets(&mut self, category: usize) {
+        let dir = self.open_dialog_document_folder();
+        let _ = self.ask_open_many("place", file_dialogs::Bound::App, dir, move |app, paths| {
+            let Some(root) = crate::standard::design::library_dir() else { return Err("no settings folder here".into()) };
+            let target = root.join(crate::standard::design::CATEGORIES[category.min(7)]);
+            std::fs::create_dir_all(&target).map_err(|e| e.to_string())?;
+            for p in paths {
+                if let Some(name) = std::path::Path::new(&p).file_name() {
+                    std::fs::copy(&p, target.join(name)).map_err(|e| format!("{p}: {e}"))?;
+                }
+            }
+            app.ui.standard.design.rescan();
+            Ok(Value::Null)
+        });
+    }
+
     /// Ask the host for a file to open (`open`) or place (`place`). A native dialog answers on a
     /// later frame ([`Self::open_picked`]); in a browser the file arrives through the inbox.
     #[track_caller]

@@ -994,6 +994,57 @@ fn apply_drop(app: &mut DesignApp, doc: &designcraft_doc::Document, drop: Option
     }
 }
 
+/// Standard Mode's page strip (mockups `01-Assembly.png`, `03-Design.png`): the document's pages as a row of live
+/// thumbnails with their numbers under them, the current page ringed. A click goes to the page. `pairs` joins the
+/// two pages of a spread under one ring. Returns the page the author clicked, if any.
+pub(crate) fn strip(app: &mut DesignApp, ui: &mut egui::Ui, h: f32, pairs: bool) -> Option<usize> {
+    let ctx = ui.ctx().clone();
+    let cur = crate::canvas::view::current_page(app);
+    let rows: Vec<(usize, PageId, String)> = {
+        let st = app.session.active()?;
+        st.doc.pages().map(|(i, _, p)| (i, p.id, st.doc.page_name(i))).collect()
+    };
+    let mut clicked = None;
+    let accent = egui::Color32::from_rgb(0x3d, 0x8b, 0xff);
+    egui::ScrollArea::horizontal().id_salt("cindrix_page_strip").auto_shrink([false, false]).show(ui, |ui| {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = if pairs { 3.0 } else { 14.0 };
+            let mut i = 0;
+            while i < rows.len() {
+                let group = if pairs && i > 0 && i + 1 < rows.len() { 2 } else { 1 };
+                let at_ring = ui.cursor().min;
+                let mut right = at_ring.x;
+                for (idx, id, label) in rows.iter().skip(i).take(group) {
+                    let (r, resp) = ui.allocate_exact_size(egui::vec2(h * 0.78, h), egui::Sense::click());
+                    right = r.right();
+                    if let Some(t) = thumb(app, &ctx, ThumbOf::Page(*id), h) {
+                        ui.painter().image(t.id(), r, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), egui::Color32::WHITE);
+                    } else {
+                        ui.painter().rect_filled(r, 2.0, egui::Color32::from_rgb(0xd8, 0xd2, 0xc0));
+                    }
+                    ui.painter().text(egui::pos2(r.center().x, r.bottom() + 11.0), egui::Align2::CENTER_CENTER, label, egui::FontId::proportional(12.0), egui::Color32::from_rgb(0xc8, 0xd0, 0xdb));
+                    if resp.clicked() {
+                        clicked = Some(*idx);
+                    }
+                }
+                let on = cur.is_some_and(|c| rows.iter().skip(i).take(group).any(|(idx, ..)| *idx == c));
+                if on {
+                    let ring = egui::Rect::from_min_max(at_ring - egui::vec2(3.0, 3.0), egui::pos2(right + 3.0, at_ring.y + h + 3.0));
+                    ui.painter().rect_stroke(ring, 3.0, egui::Stroke::new(2.0, accent), egui::StrokeKind::Outside);
+                }
+                if pairs {
+                    ui.add_space(14.0);
+                }
+                i += group;
+            }
+        });
+    });
+    if let Some(p) = clicked {
+        crate::canvas::go_to_page(app, p);
+    }
+    clicked
+}
+
 pub fn show(app: &mut DesignApp, ui: &mut egui::Ui) {
     reconcile_selection(app);
     let Some(st) = app.session.active() else { return };

@@ -14,6 +14,8 @@ pub fn shown(app: &DesignApp, id: &str) -> bool {
 pub const UI_COMMANDS: &[(&str, &str, Option<&str>, &str)] = &[
     ("app.newDocumentDialog", "New Document…", Some("Cmd+N"), "{}"),
     ("app.standardMode", "Standard Mode", None, "{} — the author layout over the same document and history; the default on a new installation, and the mode last used is remembered"),
+    ("app.workspace", "Show Workspace", None, "{name: dashboard | assembly | design | publishing} — Standard Mode's workspace; Standard Mode turns on if it was off"),
+    ("app.assemblySet", "Set Up Assembly", None, "{files?: [manuscript paths], section?: 0 front | 1 main | 2 back, title?, theme?, assemble?: bool} — fills Standard Mode's Assembly workspace (the same state its buttons edit); `assemble` runs Assemble Book"),
     ("app.expertMode", "Expert Mode", None, "{} — the complete DesignCraft layout, over the same document and history; remembered for the next launch"),
     ("app.openDialog", "Open…", Some("Cmd+O"), "{path?} — without a path, choose the file in a dialog"),
     ("app.openRecent", "Open Recent File", None, "{index} — file.openRecent, with an alert when the file can't be opened"),
