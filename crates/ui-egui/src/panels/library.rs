@@ -270,7 +270,7 @@ fn book_framework(app: &mut DesignApp, ui: &mut egui::Ui) {
                 let marked = book_sdk_button(
                     ui,
                     book_id.with((i, &path, "source")),
-                    &book_row_name(&lang, "Style source", &path, i),
+                    &book_row_name(&lang, "Style source", &file, i),
                     if i == source { "◆" } else { "◇" },
                     true,
                     Some(i == source),
@@ -278,7 +278,7 @@ fn book_framework(app: &mut DesignApp, ui: &mut egui::Ui) {
                 if marked {
                     acts.push(BookAction::StyleSource(i));
                 }
-                if book_sdk_button(ui, book_id.with((i, &path, "open")), &book_row_name(&lang, "Open", &path, i), &name, false, None) {
+                if book_sdk_button(ui, book_id.with((i, &path, "open")), &book_row_name(&lang, "Open", &file, i), &name, false, None) {
                     acts.push(BookAction::OpenDocument(file.clone()));
                 }
                 Text::new(format!("{first}–{}", first + pages.saturating_sub(1)))
@@ -286,7 +286,7 @@ fn book_framework(app: &mut DesignApp, ui: &mut egui::Ui) {
                     .shade(Shade::Muted)
                     .sizing(Sizing::FillWidth)
                     .show(ui);
-                if book_sdk_button(ui, book_id.with((i, &path, "remove")), &book_row_name(&lang, "Remove", &path, i), &tr("Remove"), true, None) {
+                if book_sdk_button(ui, book_id.with((i, &path, "remove")), &book_row_name(&lang, "Remove", &file, i), &tr("Remove"), true, None) {
                     acts.push(BookAction::Remove(i));
                 }
             });
@@ -873,6 +873,12 @@ mod book_workflow_tests {
         app.answer_dialogs(answer_with(None));
         (Fixture { _dir: dir, chapters, book: path }, app)
     }
+    /// How the book stores `chapter`: relative to the book's folder, `/`-separated (BK-04).
+    fn stored(f: &Fixture, chapter: &str) -> String {
+        let folder = std::path::Path::new(&f.book).parent().unwrap();
+        let rel = std::path::Path::new(chapter).strip_prefix(folder).unwrap();
+        rel.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect::<Vec<_>>().join("/")
+    }
     fn row(h: &Harness<'_, Rig>, action: &str, path: &str, index: usize) -> String {
         book_row_name(&h.state().app.ui.language, action, path, index)
     }
@@ -919,9 +925,9 @@ mod book_workflow_tests {
             &h.state().app.session.journal[start..],
             &[("book.styleSource".to_owned(), json!({"index":2})), ("book.remove".to_owned(), json!({"index":1}))]
         );
-        assert_eq!(h.state().app.session.book.as_ref().unwrap().documents, [f.chapters[0].clone(), f.chapters[2].clone()]);
+        assert_eq!(h.state().app.session.book.as_ref().unwrap().documents, [stored(&f, &f.chapters[0]), stored(&f, &f.chapters[2])]);
         assert_eq!(h.state().app.session.book.as_ref().unwrap().style_source, 1);
-        assert_eq!(disk_book(&f.book)["documents"], json!([f.chapters[0], f.chapters[2]]));
+        assert_eq!(disk_book(&f.book)["documents"], json!([stored(&f, &f.chapters[0]), stored(&f, &f.chapters[2])]));
         unchanged(&h, &before);
         idle(&mut h, 3);
         assert_eq!(h.state().app.session.journal.len(), start + 2);
@@ -937,7 +943,7 @@ mod book_workflow_tests {
         key(&mut h, Key::Enter);
         assert_eq!(&h.state().app.session.journal[start..], &[("file.open".to_owned(), json!({"path":f.chapters[1]}))]);
         assert_eq!(h.state().app.session.active().unwrap().path.as_deref(), Some(f.chapters[1].as_str()));
-        assert_eq!(h.state().app.session.book.as_ref().unwrap().documents, f.chapters);
+        assert_eq!(h.state().app.session.book.as_ref().unwrap().documents, f.chapters.iter().map(|c| stored(&f, c)).collect::<Vec<_>>());
     }
 
     #[test]
@@ -958,13 +964,13 @@ mod book_workflow_tests {
         pointer(&mut h, pos, false);
         idle(&mut h, 2);
         assert_eq!(h.state().app.session.journal.len(), start + 1, "release cannot remove the row now under the pointer");
-        assert_eq!(h.state().app.session.book.as_ref().unwrap().documents, [f.chapters[1].clone(), f.chapters[2].clone()]);
+        assert_eq!(h.state().app.session.book.as_ref().unwrap().documents, [stored(&f, &f.chapters[1]), stored(&f, &f.chapters[2])]);
         click(&mut h, &fresh);
         assert_eq!(
             &h.state().app.session.journal[start..],
             &[("book.remove".to_owned(), json!({"index":0})), ("book.remove".to_owned(), json!({"index":0}))]
         );
-        assert_eq!(h.state().app.session.book.as_ref().unwrap().documents, [f.chapters[2].clone()]);
+        assert_eq!(h.state().app.session.book.as_ref().unwrap().documents, [stored(&f, &f.chapters[2])]);
     }
 
     #[test]
@@ -1012,7 +1018,7 @@ mod book_workflow_tests {
         click(&mut h, "Open…");
         h.state_mut().app.settle_dialogs();
         idle(&mut h, 2);
-        assert_eq!(h.state().app.session.book.as_ref().unwrap().documents, f.chapters);
+        assert_eq!(h.state().app.session.book.as_ref().unwrap().documents, f.chapters.iter().map(|c| stored(&f, c)).collect::<Vec<_>>());
         h.state_mut().app.answer_dialogs(answer_with(Some(f.chapters[0].clone())));
         click(&mut h, "Add Document…");
         h.state_mut().app.settle_dialogs();
@@ -1025,7 +1031,7 @@ mod book_workflow_tests {
                 ("book.add".to_owned(), json!({"path":f.chapters[0]}))
             ]
         );
-        assert_eq!(h.state().app.session.book.as_ref().unwrap().documents, [f.chapters[0].clone(), f.chapters[1].clone(), f.chapters[0].clone()]);
+        assert_eq!(h.state().app.session.book.as_ref().unwrap().documents, [stored(&f, &f.chapters[0]), stored(&f, &f.chapters[1]), stored(&f, &f.chapters[0])]);
         unchanged(&h, &before);
         idle(&mut h, 3);
         assert_eq!(h.state().app.session.journal.len(), start + 3);
@@ -1074,7 +1080,7 @@ mod book_workflow_tests {
         assert_eq!(h.state().app.session.book.as_ref().unwrap().style_source, 0);
         let remove = row(&h, "Remove", &f.chapters[1], 1);
         click(&mut h, &remove);
-        assert_eq!(h.state().app.session.book.as_ref().unwrap().documents, f.chapters);
+        assert_eq!(h.state().app.session.book.as_ref().unwrap().documents, f.chapters.iter().map(|c| stored(&f, c)).collect::<Vec<_>>());
         assert_eq!(std::fs::read(&backup).unwrap(), original);
         assert_eq!(h.state().app.session.journal.len(), start);
         unchanged(&h, &before);
@@ -1153,7 +1159,7 @@ mod book_workflow_tests {
         pointer(&mut h, pos, false);
         idle(&mut h, 2);
         assert_eq!(&h.state().app.session.journal[start..], &[("book.open".to_owned(), json!({"path":alternate}))]);
-        assert_eq!(h.state().app.session.book.as_ref().unwrap().documents, f.chapters);
+        assert_eq!(h.state().app.session.book.as_ref().unwrap().documents, f.chapters.iter().map(|c| stored(&f, c)).collect::<Vec<_>>());
         assert_eq!(std::fs::read(&f.book).unwrap(), bytes);
         unchanged(&h, &before);
     }
