@@ -1,0 +1,5 @@
+file.new {"width":432,"height":648,"pages":2,"facingPages":true,"columns":2,"gutter":14,"margins":54,"primaryTextFrame":true,"title":"Cindrix Windows smoke test"}
+file.saveAs {"path":"cindrix-smoke.designcraft"}
+file.open {"path":"cindrix-smoke.designcraft"}
+preflight.run {}
+file.exportPdf {"path":"cindrix-smoke.pdf"}

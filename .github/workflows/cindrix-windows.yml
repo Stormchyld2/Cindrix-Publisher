@@ -1,0 +1,67 @@
+# Cindrix Publisher: Windows x64 release build, smoke test and portable test zip.
+#
+# Self-contained (no shared workflow dependency) so it runs in this fork. It builds the release configuration, runs the
+# automation CLI natively on Windows (new document, save, reopen, preflight, export PDF), runs a focused set of crate
+# tests on Windows, and uploads the portable zip as a workflow artifact. It publishes nothing.
+name: Cindrix Windows
+
+on:
+  push:
+    branches: [integration/stabilization, "cindrix/**"]
+    paths:
+      - ".github/workflows/cindrix-windows.yml"
+      - "packaging/windows/cindrix-*"
+      - "apps/**"
+      - "crates/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+  workflow_dispatch:
+
+concurrency:
+  group: cindrix-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  windows-x64:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: cindrix-win-${{ hashFiles('Cargo.lock') }}
+          restore-keys: cindrix-win-
+      - name: Build portable distribution (release)
+        shell: pwsh
+        run: ./packaging/windows/cindrix-portable.ps1
+      - name: Smoke test the release CLI
+        shell: pwsh
+        run: |
+          $stage = Get-ChildItem dist -Directory | Select-Object -First 1
+          Push-Location $stage.FullName
+          ./CindrixPublisher-cli.exe --version
+          ./CindrixPublisher-cli.exe script cindrix-smoke.dcs
+          if ($LASTEXITCODE -ne 0) { throw "smoke script failed" }
+          if (-not (Test-Path cindrix-smoke.pdf)) { throw "no PDF exported" }
+          $head = [System.Text.Encoding]::ASCII.GetString([System.IO.File]::ReadAllBytes("cindrix-smoke.pdf")[0..4])
+          if ($head -ne "%PDF-") { throw "export is not a PDF" }
+          Pop-Location
+      - name: Windows tests (release, focused crates)
+        shell: pwsh
+        run: cargo test --release --locked -p designcraft-doc -p designcraft-compose -p designcraft-render -p designcraft-pdf -p designcraft-color
+      - name: Upload portable test build
+        uses: actions/upload-artifact@v4
+        with:
+          name: CindrixPublisher-win-x64-portable
+          path: dist/*.zip
+          retention-days: 14
