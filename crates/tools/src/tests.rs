@@ -3650,3 +3650,60 @@ fn crop_tool_drags_a_handle_and_slides_the_picture_as_one_undo_step_each() {
     assert!(tool.pointer(&cx, &ev(PointerKind::Down, at(150.0, 150.0))).is_empty());
     assert_eq!(tool.pointer(&cx, &ev(PointerKind::Up, at(150.0, 150.0))), vec![Action::Handled]);
 }
+
+#[test]
+fn free_transform_scales_rotates_shears_and_moves_as_one_undo_step_each() {
+    let mut d = Document::new(&NewDocument::default());
+    let id = add_rect(&mut d, Rect::new(100.0, 100.0, 200.0, 150.0));
+    let s = Selection { items: vec![id], ..Default::default() };
+    let (c, l) = (Cache::new(), CanvasLayout::new(&d, false));
+    let off = l.xf(SpreadRef::Doc(0)).translation();
+    let cx = ctx(&d, &s, &c, &l);
+    let at = |x: f64, y: f64| (x + off.x, y + off.y);
+    let ev = |k, p: (f64, f64)| PointerEvent::new(k, p.0, p.1);
+    let mut tool = create("freeTransform");
+    assert_eq!(tool.id(), "freeTransform", "the catalog's Free Transform tool is a real tool");
+
+    // The bottom-right handle, dragged out: scale about the opposite (top-left) corner, 100x50 -> 140x80.
+    assert!(tool.pointer(&cx, &ev(PointerKind::Down, at(200.0, 150.0))).is_empty());
+    let drag = tool.pointer(&cx, &ev(PointerKind::Drag, at(240.0, 180.0)));
+    assert!(matches!(&drag[0], Action::Begin(n) if n == "Scale"), "{drag:?}");
+    match &drag[1] {
+        Action::Preview(cmd, p) => {
+            assert_eq!(cmd, "transform.set");
+            assert_eq!((p["width"].as_f64().unwrap().round(), p["height"].as_f64().unwrap().round(), p["ref"].as_u64()), (140.0, 80.0, Some(0)));
+        }
+        other => panic!("{other:?}"),
+    }
+    assert_eq!(tool.pointer(&cx, &ev(PointerKind::Up, at(240.0, 180.0))), vec![Action::Commit]);
+
+    // Just outside a corner: rotate about the middle. A quarter turn counter-clockwise on screen is +90.
+    assert!(tool.pointer(&cx, &ev(PointerKind::Down, at(212.0, 162.0))).is_empty());
+    let drag = tool.pointer(&cx, &ev(PointerKind::Drag, at(150.0, 90.0)));
+    match &drag[1] {
+        Action::Preview(cmd, p) => assert!(cmd == "transform.rotate" && p["ref"] == 4 && p["angle"].as_f64().unwrap() > 0.0, "{p}"),
+        other => panic!("{other:?}"),
+    }
+    assert_eq!(tool.key(&cx, ToolKey::Escape, Mods::default()), vec![Action::Cancel]);
+
+    // Ctrl on a side handle shears; Alt-click on a handle moves the origin, and the next rotation turns about it.
+    let ctrl = Mods { ctrl: true, ..Default::default() };
+    let mut e = ev(PointerKind::Down, at(150.0, 100.0));
+    e.mods = ctrl;
+    assert!(tool.pointer(&cx, &e).is_empty());
+    let drag = tool.pointer(&cx, &ev(PointerKind::Drag, at(170.0, 100.0)));
+    assert!(matches!(&drag[1], Action::Preview(cmd, _) if cmd == "transform.shear"), "{drag:?}");
+    tool.key(&cx, ToolKey::Escape, Mods::default());
+    let mut e = ev(PointerKind::Down, at(100.0, 100.0));
+    e.mods = Mods { alt: true, ..Default::default() };
+    assert_eq!(tool.pointer(&cx, &e), vec![Action::Handled]);
+    assert!(tool.pointer(&cx, &ev(PointerKind::Down, at(212.0, 162.0))).is_empty());
+    let drag = tool.pointer(&cx, &ev(PointerKind::Drag, at(150.0, 90.0)));
+    assert!(matches!(&drag[1], Action::Preview(cmd, p) if cmd == "transform.rotate" && p["ref"] == 0), "{drag:?}");
+    tool.key(&cx, ToolKey::Escape, Mods::default());
+
+    // Inside the box: move.
+    assert!(tool.pointer(&cx, &ev(PointerKind::Down, at(150.0, 125.0))).is_empty());
+    let drag = tool.pointer(&cx, &ev(PointerKind::Drag, at(160.0, 120.0)));
+    assert!(matches!(&drag[1], Action::Preview(cmd, p) if cmd == "transform.move" && p["dx"] == 10.0 && p["dy"] == -5.0), "{drag:?}");
+}

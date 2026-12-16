@@ -233,3 +233,39 @@ fn transforming_artwork_recomposes_the_text_around_its_new_shape() {
         assert_eq!(lines(&s, story), before, "{cmd}: undo restores the composition");
     }
 }
+
+#[test]
+fn replacing_an_image_keeps_the_frame_its_placement_and_its_adjustments() {
+    let (mut s, story) = manuscript();
+    let art = place_art(&mut s, 60.0, 100.0, 120.0);
+    s.execute("object.imageAdjust", &json!({"ids": [art], "contrast": 20, "saturation": -10})).unwrap();
+    s.execute("object.gradientFeather", &json!({"ids": [art], "on": true, "angle": 90, "start": 100, "end": 0})).unwrap();
+    s.execute("selection.set", &json!({"ids": [art]})).unwrap();
+    s.execute("transform.rotate", &json!({"angle": 20})).unwrap();
+    let asset_of = |s: &Session| match &s.doc().unwrap().doc.item(serde_json::from_value(art.clone()).unwrap()).unwrap().content {
+        Content::Graphic(g) => (g.asset, g.adjust.is_some()),
+        _ => panic!("not a graphic"),
+    };
+    let (old_asset, _) = asset_of(&s);
+    let before = lines(&s, story);
+    let other = {
+        let mut out = std::io::Cursor::new(Vec::new());
+        image::RgbaImage::from_pixel(48, 24, image::Rgba([200, 60, 40, 255])).write_to(&mut out, image::ImageFormat::Png).unwrap();
+        out.into_inner()
+    };
+    let dir = std::env::temp_dir().join(format!("designcraft-replace-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("other.png");
+    std::fs::write(&path, other).unwrap();
+    s.execute("file.place", &json!({"path": path.to_string_lossy(), "frame": art})).unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+    let (new_asset, adjusted) = asset_of(&s);
+    assert_ne!(new_asset, old_asset, "the picture changed");
+    assert!(adjusted, "the adjustments stayed with the frame");
+    assert!(art_exists(&s, &art), "the same frame, not a new object");
+    assert_eq!(wrap_mode(&s, &art), "BoundingBox", "its text wrap stayed");
+    assert!(lines(&s, story) != Vec::<usize>::new());
+    s.execute("edit.undo", &json!({})).unwrap();
+    assert_eq!(asset_of(&s).0, old_asset, "undo puts the old picture back");
+    assert_eq!(lines(&s, story), before);
+}

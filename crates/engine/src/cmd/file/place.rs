@@ -429,7 +429,7 @@ fn shown_graphic(frame: &Item) -> Option<(&Graphic, Affine)> {
 
 /// A new graphic for `asset` placed with `xf` into a frame. Replacing the one `frame` shows, it
 /// keeps that one's Frame Fitting Options (Auto-Fit, Align From, Crop Amount) and its swatch. Its
-/// clipping path and its own text wrap are not kept: both can be traced from the old image.
+/// clipping path and its own text wrap are not kept: both can be traced from the old image. Its image adjustments are.
 fn replacing_graphic(frame: &Item, asset: AssetId, size: (f64, f64), xf: Affine) -> Graphic {
     let base = Graphic {
         adjust: None,
@@ -445,7 +445,8 @@ fn replacing_graphic(frame: &Item, asset: AssetId, size: (f64, f64), xf: Affine)
         fill: Default::default(),
     };
     match shown_graphic(frame) {
-        Some((old, _)) => Graphic { auto_fit: old.auto_fit, fit_align: old.fit_align, crop: old.crop, fill: old.fill.clone(), ..base },
+        // Image adjustments are the frame's look, not the old picture's, so a replacement keeps them.
+        Some((old, _)) => Graphic { auto_fit: old.auto_fit, fit_align: old.fit_align, crop: old.crop, fill: old.fill.clone(), adjust: old.adjust.clone(), ..base },
         None => base,
     }
 }

@@ -15,6 +15,7 @@ pub mod catalog;
 mod corners;
 mod frame;
 mod crop;
+mod freetransform;
 mod gradient;
 pub mod layout;
 mod nav;
@@ -579,6 +580,7 @@ pub fn create(id: &str) -> Box<dyn Tool> {
         "verticalType" => Box::new(text::TypeTool::vertical()),
         "pen" => Box::new(pen::PenTool::default()),
         "crop" => Box::new(crop::CropTool::default()),
+        "freeTransform" => Box::new(freetransform::FreeTransformTool::default()),
         "gradientSwatch" => Box::new(gradient::GradientTool::default()),
         "gradientFeather" => Box::new(gradient::GradientTool::feather()),
         "pencil" => Box::new(pencil::PencilTool::default()),

@@ -4,6 +4,7 @@
 //! shows an existing panel, so the two modes edit one document, one undo history and one file. Nothing here keeps a
 //! document of its own. Switching modes changes only how the window is laid out; the Expert Mode layout is untouched.
 
+pub(crate) mod image_tools;
 pub(crate) mod layers;
 
 use designcraft_tools::tool_info;
@@ -42,7 +43,7 @@ const TOOLS: &[(&str, &str)] = &[
     ("selection", "Select and Move"),
     ("crop", "Crop Image"),
     ("directSelection", "Direct Select"),
-    ("freeTransform", "Free Transform"),
+    ("freeTransform", "Free Transform (Ctrl+T)"),
     ("type", "Text"),
     ("rectangle", "Rectangle"),
     ("ellipse", "Ellipse"),
@@ -64,6 +65,11 @@ pub(crate) fn show(app: &mut DesignApp, ui: &mut Ui) {
     }
     workspace_bar(app, ui, true);
     let workspace = app.ui.standard.workspace;
+    // Ctrl+T (Cmd+T on macOS) is Free Transform here, as in the creative tools Standard Mode follows. Expert Mode
+    // keeps Ctrl+T for the Character panel, so the DesignCraft shortcut set is untouched.
+    if workspace == Workspace::Design && !ui.ctx().egui_wants_keyboard_input() && ui.input(|i| i.modifiers.command && !i.modifiers.shift && !i.modifiers.alt && i.key_pressed(egui::Key::T)) {
+        let _ = app.run("tool.select", json!({"tool": "freeTransform"}));
+    }
     if workspace == Workspace::Design {
         chrome::control_bar(app, ui);
     }
@@ -183,7 +189,11 @@ fn right_panels(app: &mut DesignApp, ui: &mut Ui) {
         let half = (ui.available_height() * 0.5).max(160.0);
         egui::Panel::top("standard_properties").exact_size(half).frame(egui::Frame::NONE).show(ui, |ui| {
             ui.label(RichText::new(tr(app, "Properties")).strong());
-            panels::properties::show(app, ui);
+            egui::ScrollArea::vertical().show(ui, |ui| {
+                image_tools::show(app, ui);
+                ui.separator();
+                panels::properties::show(app, ui);
+            });
         });
         ui.label(RichText::new(tr(app, "Layers")).strong());
         layers::show(app, ui);
