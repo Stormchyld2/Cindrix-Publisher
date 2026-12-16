@@ -12,6 +12,7 @@ mod distribute_locks;
 mod export_overset_policy;
 mod repaginate;
 mod image_adjust;
+mod publication;
 mod reflow;
 mod table_placement;
 mod export_page_input;
