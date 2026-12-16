@@ -93,7 +93,7 @@ fn a_table_too_wide_for_a_column_is_set_across_the_columns() {
     let dir = scratch("table");
     let path = dir.join("t.md");
     let cells = |c: &str| (0..4).map(|i| format!("{c}{i}longword")).collect::<Vec<_>>().join(" | ");
-    std::fs::write(&path, format!("# Tables\n\nIntro text.\n\n| {} |\n|{}|\n| {} |\n", cells("H"), vec!["---"; 4].join("|"), cells("R"))).unwrap();
+    std::fs::write(&path, format!("# Tables\n\nIntro text.\n\n| {} |\n|{}|\n| {} |\n", cells("H"), ["---"; 4].join("|"), cells("R"))).unwrap();
     let mut s = Session::new();
     let r = s.execute("publication.assemble", &json!({"files": [path.to_string_lossy()], "theme": "field-manual"})).unwrap();
     assert_eq!(r["tablesSpanned"], 1);

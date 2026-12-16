@@ -463,13 +463,15 @@ fn assemble(s: &mut Session, p: &Value) -> Result<Value> {
 
     // The chapter style starts chapters where the theme says (never the importer's guess).
     let opener = theme.chapter_opener.clone();
-    if !opener.style.is_empty() && !opener.start.is_empty() && opener.start != "anywhere" {
-        if let Some(st) = theme.styles.iter_mut().find(|st| st.name == opener.style) {
-            if !st.para.is_object() {
-                st.para = json!({});
-            }
-            st.para["startParagraph"] = json!(opener.start);
+    if !opener.style.is_empty()
+        && !opener.start.is_empty()
+        && opener.start != "anywhere"
+        && let Some(st) = theme.styles.iter_mut().find(|st| st.name == opener.style)
+    {
+        if !st.para.is_object() {
+            st.para = json!({});
         }
+        st.para["startParagraph"] = json!(opener.start);
     }
 
     let pg = &theme.page;
