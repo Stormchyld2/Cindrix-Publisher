@@ -285,6 +285,7 @@ fn export_with_form_fields(
         clip: Rect::ZERO,
         warnings,
         images: HashMap::new(),
+        adjusted_images: HashMap::new(),
         outputs: HashMap::new(),
         images_by_content: ImageContentCache::default(),
         placed_widths: HashMap::new(),

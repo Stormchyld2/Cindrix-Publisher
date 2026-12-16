@@ -96,6 +96,11 @@ pub struct Graphic {
     /// it, colour images ignore it. `None` (the default, like InDesign's Black) leaves it as is.
     #[serde(default, skip_serializing_if = "Fill::is_none")]
     pub fill: Fill,
+    /// Non-destructive adjustments (exposure, levels, curves, colour…): the original pixels stay in
+    /// the asset and these are applied when the graphic is drawn or exported. Absent in files that
+    /// have none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub adjust: Option<Box<designcraft_color::image_adjust::ImageAdjust>>,
 }
 
 fn center_ref() -> u8 {

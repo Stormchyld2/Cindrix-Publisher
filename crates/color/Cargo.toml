@@ -13,6 +13,7 @@ kurbo = { workspace = true }
 serde = { workspace = true }
 thiserror = { workspace = true }
 craft-cms = { workspace = true }
+craft-color-transform = { workspace = true }
 log = { workspace = true }
 
 [dev-dependencies]

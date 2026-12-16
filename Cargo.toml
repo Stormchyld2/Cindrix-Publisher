@@ -114,6 +114,8 @@ craft-print = { version = "0.1.0", git = "https://github.com/storytold/craft-lib
 
 # ICC colour management: working spaces, transforms, black point compensation (craft-libs).
 craft-cms = { version = "0.1.0", git = "https://github.com/storytold/craft-libs", rev = "586aec6c0f366e59cda7bd91d6e6c5d09c9a0a0c" }
+# Monotone tone curves and lookup tables for the non-destructive image adjustments (craft-libs).
+craft-color-transform = { version = "0.1.0", git = "https://github.com/storytold/craft-libs", rev = "586aec6c0f366e59cda7bd91d6e6c5d09c9a0a0c" }
 
 # ui
 # The craft UI framework, the whole interface on every target, from the SDK crates the components name rather than

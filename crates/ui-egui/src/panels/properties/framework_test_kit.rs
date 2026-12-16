@@ -165,6 +165,7 @@ pub(super) fn graphic_frame(app: &mut DesignApp) -> u64 {
         }),
     );
     doc.item_mut(item).expect("the frame").content = Content::Graphic(Graphic {
+        adjust: None,
         layer_options: None,
         asset,
         size: (72.0, 72.0),

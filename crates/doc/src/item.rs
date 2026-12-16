@@ -440,6 +440,7 @@ mod tests {
     #[test]
     fn graphics_without_a_clipping_path_load_and_save_as_before() {
         let g = Graphic {
+            adjust: None,
             layer_options: None,
             asset: AssetId(3),
             size: (40.0, 30.0),

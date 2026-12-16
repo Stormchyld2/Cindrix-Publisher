@@ -1197,6 +1197,7 @@ mod adjust_tests {
         );
         s.edit(|d, _| {
             let graphic = designcraft_doc::Graphic {
+                adjust: None,
                 layer_options: None,
                 asset: designcraft_doc::AssetId(1),
                 size: (40.0, 30.0),

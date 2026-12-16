@@ -412,6 +412,12 @@ impl Renderer {
             Prepared::Ready(coloured) => coloured,
             Prepared::Pending | Prepared::Failed => return loading(ctx),
         };
+        // The graphic's non-destructive adjustments, on a copy of the decoded pixels (a swatch-coloured
+        // image takes its colours from the swatch instead).
+        let pm = match (&g.adjust, &coloured) {
+            (Some(adjust), None) => crate::adjust::adjusted(&pm, adjust),
+            _ => pm,
+        };
         // Where the whole image's pixels sit in graphic space (a plate part is placed inside it).
         let to_image = image_space(page, page_w, page_h, &pm);
         let (pm, at) = match (coloured, PLATE.with(std::cell::Cell::get)) {

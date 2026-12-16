@@ -22,6 +22,7 @@ use vello_cpu::{Pixmap, RenderContext, Resources};
 
 pub use vello_cpu;
 
+mod adjust;
 mod blendspace;
 mod colorize;
 pub mod damage;

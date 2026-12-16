@@ -187,6 +187,7 @@ pub(super) fn file_place(s: &mut Session, p: &Value) -> Result<Value> {
                 it.effects = e.clone();
             }
             it.content = Content::Graphic(Graphic {
+                adjust: None,
                 layer_options: None,
                 asset: aid,
                 size: (bw, bh),
@@ -431,6 +432,7 @@ fn shown_graphic(frame: &Item) -> Option<(&Graphic, Affine)> {
 /// clipping path and its own text wrap are not kept: both can be traced from the old image.
 fn replacing_graphic(frame: &Item, asset: AssetId, size: (f64, f64), xf: Affine) -> Graphic {
     let base = Graphic {
+        adjust: None,
         layer_options: None,
         asset,
         size,
@@ -637,6 +639,7 @@ pub(super) fn place_drop(s: &mut Session, p: &Value) -> Result<Value> {
     validate_placement((nw, nh), frame_rect, xf, "place.drop")?;
     let r = s.edit(|d, sel| {
         let graphic = Content::Graphic(Graphic {
+            adjust: None,
             layer_options: None,
             asset: aid,
             size: (nw, nh),
@@ -773,6 +776,7 @@ fn insert_grid_image(
         item.effects = effects.clone();
     }
     item.content = Content::Graphic(Graphic {
+        adjust: None,
         layer_options: None,
         asset,
         size: (nw, nh),

@@ -10,6 +10,7 @@ pub mod blend;
 pub mod cms;
 pub mod gradient;
 pub mod harmony;
+pub mod image_adjust;
 pub mod swatch;
 
 pub use blend::BlendMode;

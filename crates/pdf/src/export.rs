@@ -81,6 +81,9 @@ pub(crate) struct Exporter<'a> {
     pub warnings: Vec<String>,
     drawing_items: Vec<designcraft_doc::ItemId>,
     images: HashMap<AssetId, Option<OrientedImage>>,
+    /// Images with the graphic's non-destructive adjustments applied, by asset and settings. The asset's
+    /// own bytes stay as they are; each adjusted copy is written once however often it is placed.
+    adjusted_images: HashMap<(AssetId, u64), Option<OrientedImage>>,
     /// Each asset's output bytes, read once per export (`None`: nothing to export, warned once).
     outputs: HashMap<AssetId, Option<Output>>,
     /// Each raster asset's widest placed width in points (see [`Exporter::placed_widths_on`]).

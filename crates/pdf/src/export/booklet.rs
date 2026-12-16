@@ -105,6 +105,7 @@ fn export_booklet_inner(doc: &Document, cache: &Cache, opts: &BookletOptions) ->
         clip: Rect::ZERO,
         warnings,
         images: HashMap::new(),
+        adjusted_images: HashMap::new(),
         outputs: HashMap::new(),
         images_by_content: ImageContentCache::default(),
         placed_widths: HashMap::new(),

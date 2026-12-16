@@ -352,6 +352,42 @@ fn compose_cell(doc: &Document, cell: &Cell, w: f64, opts: &ComposeOptions, host
     CellLayout { text: Arc::new(cs), content_h, align_h: align_h.max(note_bottom), line_heights }
 }
 
+/// The column widths a table is set to in a measure of `avail` points, and how far the table
+/// starts from the column's left edge. With `AsSet` a table wider than the measure runs past the
+/// frame's edge, as in InDesign (it isn't overset and doesn't shrink). The other placements fit the
+/// table to the column (or the frame, or the width asked for) by scaling its columns together, so
+/// their proportions stay as set. Widths worked out from the content (`auto_widths`) are allotted
+/// afresh to the room there is.
+fn table_widths(table: &Table, placement: TablePlacement, avail: f64, pp: &ParaProps) -> (Vec<f64>, f64) {
+    let mut widths: Vec<f64> = table.columns.iter().map(|c| c.width).collect();
+    let set_total: f64 = widths.iter().sum();
+    let target = match placement {
+        TablePlacement::AsSet => None,
+        TablePlacement::FitColumn | TablePlacement::SpanColumns | TablePlacement::OwnPage => Some(avail),
+        TablePlacement::Custom { width, offset } => Some(width.min((avail - offset.max(0.0)).max(1.0)).max(1.0)),
+    };
+    if let Some(target) = target {
+        let custom = matches!(placement, TablePlacement::Custom { .. });
+        if table.options.auto_widths {
+            widths = table.auto_widths_for(target);
+        } else if set_total > 0.0 && (custom || set_total > target) {
+            // Widths set by hand stay as set unless they are wider than the room (or a width was asked for).
+            let k = target / set_total;
+            widths.iter_mut().for_each(|w| *w *= k);
+        }
+    }
+    let total_w: f64 = widths.iter().sum();
+    let x_off = pp.left_indent
+        + match (placement, pp.align) {
+            (TablePlacement::Custom { offset, .. }, _) => offset.max(0.0),
+            (_, Align::Center | Align::CenterJustified) => (avail - total_w) / 2.0,
+            (_, Align::Right | Align::RightJustified) => avail - total_w,
+            _ => 0.0,
+        }
+        .max(0.0);
+    (widths, x_off)
+}
+
 /// Lay out `table` (anchored at byte `anchor` of paragraph `pi`) from the cursor. Returns false
 /// when it doesn't fit the remaining frames (overset).
 #[allow(clippy::too_many_arguments)]
@@ -392,32 +428,7 @@ pub(crate) fn place_table(
     // the column (or the frame, or the width asked for) by scaling its columns together, so their
     // proportions stay as set. Widths worked out from the content (`auto_widths`) are allotted afresh to the room there is.
     let avail = (col.width() - pp.left_indent - pp.right_indent).max(1.0);
-    let mut widths: Vec<f64> = table.columns.iter().map(|c| c.width).collect();
-    let set_total: f64 = widths.iter().sum();
-    let target = match placement {
-        TablePlacement::AsSet => None,
-        TablePlacement::FitColumn | TablePlacement::SpanColumns | TablePlacement::OwnPage => Some(avail),
-        TablePlacement::Custom { width, offset } => Some(width.min((avail - offset.max(0.0)).max(1.0)).max(1.0)),
-    };
-    if let Some(target) = target {
-        let custom = matches!(placement, TablePlacement::Custom { .. });
-        if table.options.auto_widths {
-            widths = table.auto_widths_for(target);
-        } else if set_total > 0.0 && (custom || set_total > target) {
-            // Widths set by hand stay as set unless they are wider than the room (or a width was asked for).
-            let k = target / set_total;
-            widths.iter_mut().for_each(|w| *w *= k);
-        }
-    }
-    let total_w: f64 = widths.iter().sum();
-    let x_off = pp.left_indent
-        + match (placement, pp.align) {
-            (TablePlacement::Custom { offset, .. }, _) => offset.max(0.0),
-            (_, Align::Center | Align::CenterJustified) => (avail - total_w) / 2.0,
-            (_, Align::Right | Align::RightJustified) => avail - total_w,
-            _ => 0.0,
-        }
-        .max(0.0);
+    let (widths, x_off) = table_widths(table, placement, avail, pp);
     let mut colx = vec![0.0; widths.len() + 1];
     for (i, w) in widths.iter().enumerate() {
         colx[i + 1] = colx[i] + w;

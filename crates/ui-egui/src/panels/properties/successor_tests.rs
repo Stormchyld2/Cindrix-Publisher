@@ -46,6 +46,7 @@ fn linked_graphics(paths: &[Option<&str>]) -> (DesignApp, Vec<designcraft_doc::I
             }),
         );
         doc.item_mut(id).unwrap().content = Content::Graphic(Graphic {
+            adjust: None,
             layer_options: None,
             asset: aid,
             size: (72.0, 72.0),

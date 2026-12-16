@@ -98,6 +98,70 @@ impl Exporter<'_> {
         self.asset_output(id).map(|(b, n, _)| (b, n))
     }
 
+    /// Say once per asset that its adjustments are not in the output, and why.
+    fn warn_adjust_skipped(&mut self, id: AssetId, why: &str) {
+        let name = self.doc.assets.get(&id).map(|a| a.name.clone()).unwrap_or_default();
+        let message = format!("image `{name}`: its adjustments were not applied to the export ({why})");
+        if !self.warnings.contains(&message) {
+            self.warn(message);
+        }
+    }
+
+    /// The image of asset `id` with `adjust` applied: the same pixel operation the canvas uses,
+    /// then the export's usual image pipeline (downsampling, JPEG quality, output conversion), so the
+    /// adjusted copy is compressed and colour-managed like any other placed image. The asset's own
+    /// bytes are not changed. A CMYK original is adjusted as the display RGB it decodes to.
+    pub(super) fn load_adjusted_image(&mut self, id: AssetId, adjust: &designcraft_color::image_adjust::ImageAdjust) -> Option<OrientedImage> {
+        let key = (id, adjust.cache_key());
+        if let Some(done) = self.adjusted_images.get(&key) {
+            return done.clone();
+        }
+        let done = self.make_adjusted_image(id, adjust);
+        self.adjusted_images.insert(key, done.clone());
+        done
+    }
+
+    fn make_adjusted_image(&mut self, id: AssetId, adjust: &designcraft_color::image_adjust::ImageAdjust) -> Option<OrientedImage> {
+        let name = self.doc.assets.get(&id)?.name.clone();
+        let (source, _) = self.asset_bytes(id)?;
+        let source = if designcraft_images::is_eps(&source) { Arc::new(designcraft_images::eps_proxy(&source)?.0) } else { source };
+        let Some(mut rgba) = designcraft_images::decode_rgba(&source) else {
+            self.warn(format!("image `{name}` could not be decoded for its adjustments; it was exported without them"));
+            return self.load_image(id);
+        };
+        if designcraft_images::is_cmyk_tiff(&source) || designcraft_images::is_cmyk_psd(&source) || designcraft_images::is_cmyk_jpeg(&source) {
+            self.warn(format!("image `{name}`: adjusted as RGB, so its CMYK inks were not kept"));
+        }
+        adjust.apply_rgba8(&mut rgba);
+        let mut png = std::io::Cursor::new(Vec::new());
+        if rgba.write_to(&mut png, image::ImageFormat::Png).is_err() {
+            self.warn(format!("image `{name}` could not be adjusted; it was exported without its adjustments"));
+            return self.load_image(id);
+        }
+        let png = Arc::new(png.into_inner());
+        let mode = RasterMode::for_standard(self.opts.standard);
+        let compression = Compression {
+            settings: &self.opts.compression,
+            legacy_jpeg: self.opts.compress_images,
+            placed: self.placed_widths.get(&id).copied(),
+            to_cmyk: if self.rgb_only { None } else { self.to_cmyk.clone() },
+            rgb_only: self.rgb_only,
+            unconverted: Default::default(),
+            downsample_skipped: Default::default(),
+        };
+        let img = raster(&png, Some(craft_image_codecs::Format::Png), mode, &compression);
+        if img.is_some() && compression.unconverted.get() {
+            self.warn(format!("{name}: {UNCONVERTED_WARNING}"));
+        }
+        if img.is_some() && compression.downsample_skipped.get() {
+            self.warn(format!("{name}: {DOWNSAMPLE_SKIPPED_WARNING}"));
+        }
+        if img.is_none() {
+            self.warn(format!("image `{name}` could not be adjusted; it was skipped"));
+        }
+        img
+    }
+
     pub(super) fn load_image(&mut self, id: AssetId) -> Option<OrientedImage> {
         if let Some(i) = self.images.get(&id) {
             return i.clone();
@@ -283,13 +347,24 @@ impl Exporter<'_> {
     }
 
     pub(super) fn graphic_unclipped(&mut self, s: &mut Surface, g: &designcraft_doc::Graphic, hidden: Option<&[String]>) {
+        let adjust = g.adjust.as_ref().filter(|a| a.is_active());
         if self.graphic_media_placeholder(s, g) || self.graphic_placed_pdf(s, g, hidden) || self.graphic_placed_svg(s, g) {
+            if adjust.is_some() {
+                self.warn_adjust_skipped(g.asset, "a placed PDF, SVG or media file is not a raster");
+            }
             return;
         }
         if self.colorized(s, g) {
+            if adjust.is_some() {
+                self.warn_adjust_skipped(g.asset, "a swatch-coloured or 1-bit image takes its colours from the swatch");
+            }
             return;
         }
-        let Some(img) = self.load_image(g.asset) else { return };
+        let img = match adjust {
+            Some(a) => self.load_adjusted_image(g.asset, a),
+            None => self.load_image(g.asset),
+        };
+        let Some(img) = img else { return };
         // The frame holds the upright image, as the canvas shows it (#3212).
         let ((w, h), upright) = upright_placement(img.orientation, (g.size.0.max(1e-3), g.size.1.max(1e-3)));
         let Some(size) = Size::from_wh(w as f32, h as f32) else { return };
