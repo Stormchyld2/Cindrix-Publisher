@@ -1,32 +1,24 @@
 # Handoff (overwritten each session)
 
-Branch `integration/stabilization`, pushed (head d12a0af at time of writing). Not merged; `main` untouched.
-Windows CI ("Cindrix Windows") built and smoke-exported a PDF on the previous head (run 49900912323, artifact
-`CindrixPublisher-win-x64-portable`). A run for d12a0af was in progress when this was written; it is not yet verified.
+Branch `integration/stabilization` (not merged; `main` untouched). Windows CI builds the portable zip on every push to this branch
+(workflow "Cindrix Windows", artifact `CindrixPublisher-win-x64-portable`). Check `gh run list -R Stormchyld2/Cindrix-Publisher`.
 
-## Done this session (evidence: R = Linux debug, headless, unless noted)
-- TOC defect: root cause was chapter headings glued onto the previous chapter's last paragraph during assembly
-  (they lost their style and dropped out of the Contents). Fixed in `publication.assemble`; regression test
-  mutation-checked. Preflight now warns (`staleToc`) when a Contents no longer matches the headings. TOC pagination
-  itself works (14-chapter, 235-page book, 3 contents pages, page numbers verified).
-- Preflight categories in Publishing report real results; Page layout and References/links show "Not checked".
-- Export option "Include table of contents (refresh before export)", Tagged PDF kept.
-- Assembly and Publishing previews have no selection handles or chrome (`ui.preview_only`).
-- Real page thumbnails and real layer thumbnails for pictures (screenshot-verified). Text and group rows keep the
-  library's kind tile.
-- Design Properties panel rebuilt (image, placement/wrap, transform, crop, mask/gradient fade, adjustments, blend).
-- Asset drag-and-drop and click-to-place via `publication.placeArtwork` (column-width snap, bounding-box wrap,
-  repagination, no text lost; tested). Preflight error `tableOverlapsArtwork`.
+## Done this round (R = Linux debug, headless)
+- Manuscript revision: assembly records what each chapter came from and a fingerprint of the chapter (new `Document.manuscript`, saved in the
+  file). `publication.manuscript` reports state; `publication.revise` replaces only untouched chapters whose file changed, reports a conflict
+  for a chapter edited in the book whose file also changed and leaves it as it is, keeps edited chapters whose file did not change, appends
+  new files as chapters, supports `dryRun` and an explicit `overwrite` (one undo step), and restores the book if anything fails mid-way.
+  Anchored artwork, tables and style overrides inside a chapter count as manual work. UI: Assembly, Manuscript Revisions card.
+- Artwork placement: column snapping is optional (`snap`), `size` = column | free | textWidth | halfPage | fullPage; explicit width honoured exactly.
+  Tray has a Place choice and an Anchor to text checkbox. Real pointer drag from tray to canvas verified in the GUI harness.
+- Artwork anchoring: `publication.anchorArtwork` (above line or inline; refuses a picture wider than a column, nothing changes); Properties
+  Anchor to text, and an Anchored section with Release.
+- Blocks: `publication.insertBlock` (editable callout, data table), tray buttons. Properties Table section: placement, header rows, repeat header,
+  add/delete rows and columns, equal columns, make header.
+- AD-018 acceptance run on 4 Markdown + 1 Word manuscript: `AD-018-ACCEPTANCE.md` (results and recorded Standard Mode deficiencies SM-1..SM-8).
 
 ## Not verified
-- The drag gesture itself (engine command is tested, the pointer drag is not).
-- Anything on Windows or a real display; GUI responsiveness at 350 pages.
+- Windows and real-display behaviour; GUI table selection and cell editing; the author's own manuscripts.
 
-## Known gaps / next steps
-- Manuscript revision: a linked-story update still replaces local edits (the main design risk, acceptance G).
-- Theme items in the asset tray and drag-to-page; tables, stat blocks and callouts UI; artwork anchoring
-  ("move with text"); index UI; printer profiles (PD-007 blocked).
-- Cross-reference and margin/overlap preflight checks do not exist yet (shown as "Not checked").
-- AD-018 acceptance tests (routine task needing Expert Mode = Standard Mode deficiency) not yet written.
-- Native title bar, provisional logo and hero crops; Properties layout is PhotoCraft-style, not pixel-identical.
-- TTRPG acceptance run and refreshed side-by-side screenshots.
+## Next
+- Close SM-1..SM-3 (index, cross-references, find/replace in Standard Mode), SM-5/6 checks, theme items in the asset tray, printer profiles after PD-007.

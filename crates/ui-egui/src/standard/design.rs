@@ -38,7 +38,21 @@ pub struct DesignUi {
     assets: Vec<Asset>,
     scanned: bool,
     thumbs: std::collections::HashMap<String, Option<egui::TextureHandle>>,
+    /// How dropped artwork is sized: index into [`FITS`].
+    pub fit: usize,
+    /// Anchor dropped artwork to the text it lands beside.
+    pub anchor: bool,
 }
+
+/// Artwork placement choices: label, `publication.placeArtwork` params. Snapping to the column is only a convenience;
+/// the others place the picture exactly where it is dropped, across the columns, or over half or all of the text area.
+const FITS: [(&str, &str); 5] = [
+    ("Snap to column", ""),
+    ("Where dropped, no snapping", "free"),
+    ("Across the columns", "textWidth"),
+    ("Half page", "halfPage"),
+    ("Full page", "fullPage"),
+];
 
 #[derive(Clone, Debug)]
 struct Asset {
@@ -162,8 +176,22 @@ fn place_artwork(app: &mut DesignApp, path: &std::path::Path, spread: Option<usi
         p["x"] = json!(x);
         p["y"] = json!(y);
     }
+    let d = &app.ui.standard.design;
+    match FITS.get(d.fit).map(|f| f.1) {
+        Some("free") => p["snap"] = json!(false),
+        Some(size) if !size.is_empty() => p["size"] = json!(size),
+        _ => {}
+    }
+    let anchor = d.anchor;
     match app.run("publication.placeArtwork", p) {
         Ok(r) => {
+            if anchor && let Some(item) = r.get("item") {
+                match app.run("publication.anchorArtwork", json!({"item": item})) {
+                    Ok(_) => app.status(tr(app, "Artwork placed and anchored to its text")),
+                    Err(e) => app.status(&e),
+                }
+                return;
+            }
             let (b, a) = (r["pagesBefore"].as_u64().unwrap_or(0), r["pagesAfter"].as_u64().unwrap_or(0));
             if a != b {
                 app.status(format!("{} {a} {}", tr(app, "Artwork placed; the book now has"), tr(app, "pages")));
@@ -448,6 +476,31 @@ fn assets_tab(app: &mut DesignApp, ui: &mut Ui) {
         ui.add_sized([ui.available_width() - 44.0, 32.0], egui::TextEdit::singleline(&mut d.search).hint_text(format!("🔍 {}", super::tr_str("Search assets…", &app.ui.language))).margin(vec2(8.0, 6.0)));
         if ui.add_sized([30.0, 30.0], egui::Button::new("↻")).on_hover_text(tr(app, "Rescan the asset folders")).clicked() {
             app.ui.standard.design.scanned = false;
+        }
+    });
+    ui.horizontal(|ui| {
+        ui.add_space(8.0);
+        ui.label(RichText::new(tr(app, "Place")).size(13.0).color(skin::WEAK));
+        let items: Vec<String> = FITS.iter().map(|f| tr(app, f.0)).collect();
+        let cur = app.ui.standard.design.fit.min(FITS.len() - 1);
+        let next = skin::pick(ui, "cindrix_place_fit", &tr(app, "Placement"), &items, cur);
+        app.ui.standard.design.fit = next;
+    });
+    ui.horizontal(|ui| {
+        ui.add_space(8.0);
+        let label = tr(app, "Anchor to text");
+        ui.checkbox(&mut app.ui.standard.design.anchor, label);
+        for (label, kind) in [("Callout", "callout"), ("Data table", "dataTable")] {
+            if ui.small_button(tr(app, label)).on_hover_text(tr(app, "Add an editable block to the current page; the text wraps around it")).clicked() {
+                let mut p = json!({"kind": kind});
+                if let Some(sp) = crate::canvas::current_spread(app).and_then(|r| if let designcraft_doc::SpreadRef::Doc(i) = r { Some(i) } else { None }) {
+                    p["spread"] = json!(sp);
+                }
+                match app.run("publication.insertBlock", p) {
+                    Ok(_) => app.status(tr(app, "Block added")),
+                    Err(e) => app.status(&e),
+                }
+            }
         }
     });
     let ctx = ui.ctx().clone();

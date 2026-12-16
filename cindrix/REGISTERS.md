@@ -27,6 +27,9 @@ Approved decisions are not reopened without new substantive evidence.
 | AD-015 | Printer-specific requirements are configurable profiles, never hardcoded. Production export must not silently omit manuscript content | s4 |
 | AD-016 | Windows CI, release builds, portable installation, reproducible dependency management, recovery and backups are in scope (resolves PD-008 in favour of Windows CI). Windows GUI checks that need the author's computer are recorded as specific tests and independent work continues | s6, s9 |
 | AD-017 | Anti-Hamster Protocol applies; every work package traces to a demonstrated deficiency or an approved product requirement | s8, s9 |
+| AD-018 | Standard Mode completeness (permanent, in AGENTS.md on main): a routine publishing task that needs Expert Mode is a Standard Mode deficiency, recorded with a reproducible acceptance test and not accepted as a workaround. It authorizes no deferred feature | AD-018-ACCEPTANCE.md |
+| AD-019 | Column snapping is an optional placement convenience. Artwork may be any size and position: multi-column, half-page and full-page are placement choices, and preflight reports overlaps instead of the program preventing them | author message 2026-12-16 17:25 |
+| AD-020 | Manuscript revision never overwrites manual work silently: an edited chapter whose file also changed is reported as a conflict and left as it is; replacing it is an explicit, named, undoable step | author message 2026-12-16 17:25 |
 
 ### Pending (work proceeds on the stated recommendation)
 

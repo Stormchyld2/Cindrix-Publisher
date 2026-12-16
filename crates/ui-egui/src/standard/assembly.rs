@@ -46,6 +46,18 @@ pub struct AssemblyState {
     pub warnings: Vec<String>,
     themes: Vec<(String, String, String)>,
     pub spread: bool,
+    /// The open book's chapters against their manuscript files (see `publication.manuscript`).
+    revision: Option<Vec<Rev>>,
+    revision_note: Option<String>,
+    confirm_replace: Option<String>,
+}
+
+#[derive(Clone, Debug)]
+struct Rev {
+    source: String,
+    title: String,
+    state: String,
+    detail: String,
 }
 
 impl Default for AssemblyState {
@@ -70,6 +82,9 @@ impl Default for AssemblyState {
             warnings: Vec::new(),
             themes: Vec::new(),
             spread: true,
+            revision: None,
+            revision_note: None,
+            confirm_replace: None,
         }
     }
 }
@@ -168,6 +183,7 @@ pub fn show(app: &mut DesignApp, ui: &mut Ui) {
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             settings(app, ui);
             ui.add_space(8.0);
+            revisions(app, ui);
             composition(app, ui);
             ui.add_space(8.0);
             progress(app, ui);
@@ -512,4 +528,111 @@ fn progress(app: &mut DesignApp, ui: &mut Ui) {
             ui.label(RichText::new(format!("⚠ {w}")).size(12.5).color(Color32::from_rgb(0xff, 0xc1, 0x07)));
         }
     });
+}
+
+/// Reads each chapter's state against its manuscript file from the open book.
+fn check_revisions(app: &mut DesignApp) {
+    let rows = match app.run("publication.manuscript", json!({})) {
+        Ok(r) if r["assembled"] == true => r["chapters"]
+            .as_array()
+            .map(|a| a.iter().map(|c| Rev { source: c["source"].as_str().unwrap_or("").into(), title: c["title"].as_str().unwrap_or("").into(), state: c["state"].as_str().unwrap_or("").into(), detail: String::new() }).collect())
+            .unwrap_or_default(),
+        _ => Vec::new(),
+    };
+    app.ui.standard.assembly.revision = Some(rows);
+}
+
+/// Brings revised manuscript files into the open book without overwriting manual work; conflicts are listed, never
+/// resolved silently.
+fn update_from_manuscripts(app: &mut DesignApp, overwrite: Option<String>) {
+    let mut p = json!({});
+    if let Some(o) = overwrite {
+        p["overwrite"] = json!([o]);
+    }
+    match app.run("publication.revise", p) {
+        Ok(r) => {
+            let n = |k: &str| r[k].as_u64().unwrap_or(0);
+            let note = format!("{} {}  •  {} {}  •  {} {}  •  {} {}", n("updated"), tr(app, "updated"), n("conflicts"), tr(app, "conflicts"), n("kept"), tr(app, "kept with your edits"), n("added"), tr(app, "added"));
+            app.ui.standard.assembly.revision_note = Some(note);
+            app.ui.standard.assembly.warnings = r["warnings"].as_array().map(|w| w.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default();
+            app.ui.standard.assembly.error = None;
+            app.ui.standard.assembly.confirm_replace = None;
+            // The list shows what the book holds now, so a conflict stays visible until it is resolved.
+            check_revisions(app);
+        }
+        Err(e) => app.ui.standard.assembly.error = Some(e),
+    }
+}
+
+fn revisions(app: &mut DesignApp, ui: &mut Ui) {
+    let assembled = app.session.active().is_some_and(|s| s.doc.manuscript.is_some());
+    if !assembled {
+        return;
+    }
+    if app.ui.standard.assembly.revision.is_none() {
+        check_revisions(app);
+    }
+    let rows = app.ui.standard.assembly.revision.clone().unwrap_or_default();
+    let note = app.ui.standard.assembly.revision_note.clone();
+    let confirm = app.ui.standard.assembly.confirm_replace.clone();
+    let mut act: Option<&str> = None;
+    let mut replace: Option<String> = None;
+    skin::panel_frame().show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.label(RichText::new(tr(app, "Manuscript Revisions")).size(17.0).strong().color(Color32::WHITE));
+        ui.label(RichText::new(tr(app, "Brings revised manuscript files into this book. Chapters you edited are never overwritten: a conflict is listed and left as it is.")).size(12.5).color(skin::WEAK));
+        ui.add_space(4.0);
+        for c in &rows {
+            let (icon, color, what) = match c.state.as_str() {
+                "unchanged" | "notInList" => ("✔", skin::OK, "Up to date"),
+                "sourceChanged" | "updated" | "added" => ("●", skin::ACCENT, "Manuscript changed: can update"),
+                "manualEdits" | "keptManualEdits" => ("✎", skin::TEXT, "Edited in the book: kept"),
+                "manualEditsAndSourceChanged" | "conflict" => ("⚠", Color32::from_rgb(0xff, 0xc1, 0x07), "Conflict: edited here and changed in the manuscript"),
+                _ => ("⚠", Color32::from_rgb(0xff, 0x8a, 0x80), "Cannot check"),
+            };
+            ui.horizontal_wrapped(|ui| {
+                ui.label(RichText::new(icon).size(15.0).color(color));
+                ui.label(RichText::new(if c.title.is_empty() { name_of(&c.source) } else { c.title.clone() }).size(13.5).color(Color32::WHITE));
+                ui.label(RichText::new(tr(app, what)).size(12.5).color(skin::WEAK));
+            });
+            if !c.detail.is_empty() && c.state == "conflict" {
+                ui.label(RichText::new(&c.detail).size(11.5).color(skin::WEAK));
+            }
+            if matches!(c.state.as_str(), "manualEditsAndSourceChanged" | "conflict") {
+                ui.horizontal(|ui| {
+                    ui.add_space(20.0);
+                    if confirm.as_deref() == Some(c.source.as_str()) {
+                        if ui.button(tr(app, "Replace my edits (undo restores them)")).clicked() {
+                            replace = Some(c.source.clone());
+                        }
+                    } else if ui.small_button(tr(app, "Use the manuscript version…")).clicked() {
+                        replace = Some(String::new() + "?" + &c.source);
+                    }
+                });
+            }
+        }
+        ui.add_space(6.0);
+        ui.horizontal(|ui| {
+            if ui.button(tr(app, "Check for changes")).clicked() {
+                act = Some("check");
+            }
+            if skin::primary(ui, &tr(app, "Update from manuscripts"), vec2(190.0, 34.0)).clicked() {
+                act = Some("update");
+            }
+        });
+        if let Some(n) = note {
+            ui.label(RichText::new(n).size(12.5).color(skin::TEXT));
+        }
+    });
+    ui.add_space(8.0);
+    match (act, replace) {
+        (Some("check"), _) => {
+            app.ui.standard.assembly.revision_note = None;
+            check_revisions(app);
+        }
+        (Some("update"), _) => update_from_manuscripts(app, None),
+        (_, Some(src)) if src.starts_with('?') => app.ui.standard.assembly.confirm_replace = Some(src[1..].to_string()),
+        (_, Some(src)) => update_from_manuscripts(app, Some(src)),
+        _ => {}
+    }
 }

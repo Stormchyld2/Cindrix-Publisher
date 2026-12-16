@@ -211,9 +211,27 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             "Place Artwork in Book",
             ["File", "Publication"],
             None,
-            "{path (an image file), spread?: index (0), x?, y? (spread coordinates of the drop point; default the top left of the text), width? (points; default and maximum: the column), span? (the full text width, across the columns), wrap? (true), gap? (points of space between artwork and text, 8)} → {item, story, width, pagesBefore, pagesAfter} places the picture at the point, sized and snapped to the text column it lands in so it never covers a table or runs off the page, turns text wrap on so the manuscript flows around it, and repaginates the story. The image file is linked, never changed.",
+            "{path (an image file), spread?: index (0), x?, y? (spread coordinates of the drop point; default the top left of the text), width? (points; honoured exactly), size? (column | free | textWidth (across the columns) | halfPage | fullPage: the text area, the picture fills it), snap? (snap to the text column; default true only when no width or size is asked for), span? (same as size textWidth), wrap? (true), gap? (points of space between artwork and text, 8)} → {item, story, width, height, snapped, pagesBefore, pagesAfter} places the picture at the point, turns text wrap on so the manuscript flows around it, and repaginates the story. Snapping to a column is only a convenience: any position and size can be asked for, and preflight reports artwork that covers a table. The image file is linked, never changed.",
             has_doc,
             place_artwork
+        ),
+        cmd!(
+            "publication.insertBlock",
+            "Insert Block in Book",
+            ["File", "Publication"],
+            None,
+            "{kind: callout | dataTable, spread?: index (0), x?, y? (spread coordinates; default the top left of the text), width? (points; default the column), height? (callout; points, 90), rows?, cols? (dataTable: 4 and 2), text? (callout: its text), snap? (snap to the column; default true only without a width), gap? (wrap gap, 8)} → {item, story, width, pagesBefore, pagesAfter} adds an editable boxed text frame to the page (a tinted callout, or a bordered frame holding a table) that the manuscript text wraps around, then repaginates",
+            has_doc,
+            insert_block
+        ),
+        cmd!(
+            "publication.anchorArtwork",
+            "Anchor Artwork to Text",
+            ["File", "Publication"],
+            None,
+            "{item (a picture on a page), position?: aboveLine (default) | inline} → {story, pos, index, pagesBefore, pagesAfter} anchors the picture to the paragraph it sits beside, so it moves with that text when the manuscript reflows. A picture wider than the column cannot be anchored in it and is refused with nothing changed. `anchored.release` puts it back on the page.",
+            has_doc,
+            anchor_artwork
         ),
     ]
 }
@@ -261,7 +279,7 @@ pub fn validate(t: &Theme, folder: Option<&Path>) -> Vec<String> {
     }
     if let Some(bg) = &t.background {
         match folder {
-            Some(f) if f.join(bg).is_file() => {}
+            Some(f) if crate::io::is_file(f.join(bg)) => {}
             Some(_) => out.push(format!("background `{bg}` is not in the theme folder")),
             None => out.push("a built-in theme cannot name a background file".into()),
         }
@@ -270,7 +288,7 @@ pub fn validate(t: &Theme, folder: Option<&Path>) -> Vec<String> {
 }
 
 fn read_theme(folder: &Path) -> std::result::Result<Theme, String> {
-    let text = std::fs::read_to_string(folder.join("theme.json")).map_err(|e| format!("theme.json: {e}"))?;
+    let text = crate::io::read_to_string(folder.join("theme.json")).map_err(|e| format!("theme.json: {e}"))?;
     serde_json::from_str::<Theme>(&text).map_err(|e| format!("theme.json: {e}"))
 }
 
@@ -282,8 +300,8 @@ fn find_all(dir: Option<&Path>) -> Vec<(Found, Vec<String>)> {
         .filter_map(|(id, json)| serde_json::from_str::<Theme>(json).ok().map(|theme| (Found { id: (*id).to_string(), theme, folder: None }, Vec::new())))
         .collect();
     let Some(dir) = dir else { return out };
-    let Ok(entries) = std::fs::read_dir(dir) else { return out };
-    let mut folders: Vec<PathBuf> = entries.filter_map(|e| e.ok()).map(|e| e.path()).filter(|p| p.join("theme.json").is_file()).collect();
+    let Ok(entries) = crate::io::read_dir(dir) else { return out };
+    let mut folders: Vec<PathBuf> = entries.filter_map(|e| e.ok()).map(|e| e.path()).filter(|p| crate::io::is_file(p.join("theme.json"))).collect();
     folders.sort();
     for f in folders {
         let id = f.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
@@ -319,14 +337,15 @@ fn themes(s: &mut Session, p: &Value) -> Result<Value> {
 }
 
 fn copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {
-    std::fs::create_dir_all(to)?;
-    for e in std::fs::read_dir(from)? {
+    crate::io::create_dir_all(to).map_err(std::io::Error::other)?;
+    for e in crate::io::read_dir(from)? {
         let e = e?;
         let (src, dst) = (e.path(), to.join(e.file_name()));
-        if e.file_type()?.is_dir() {
+        if crate::io::is_dir(&src) {
             copy_dir(&src, &dst)?;
         } else {
-            std::fs::copy(&src, &dst)?;
+            let bytes = crate::io::read(&src)?;
+            crate::io::write_file(&dst, &bytes).map_err(std::io::Error::other)?;
         }
     }
     Ok(())
@@ -347,7 +366,7 @@ fn import_theme(s: &mut Session, p: &Value) -> Result<Value> {
         return Err(bad(ID, "the theme's name has no letters or digits"));
     }
     let dest = dir.join(&id);
-    if dest.exists() {
+    if crate::io::exists(&dest) {
         return Err(bad(ID, format!("a theme `{id}` is already installed; duplicate it under another name or remove the folder first")));
     }
     copy_dir(&src, &dest).map_err(|e| bad(ID, format!("copying the theme: {e}")))?;
@@ -366,17 +385,17 @@ fn duplicate_theme(s: &mut Session, p: &Value) -> Result<Value> {
         return Err(bad(ID, "the name has no letters or digits"));
     }
     let dest = dir.join(&id);
-    if dest.exists() {
+    if crate::io::exists(&dest) {
         return Err(bad(ID, format!("`{id}` already exists")));
     }
     match &found.folder {
         Some(f) => copy_dir(f, &dest).map_err(|e| bad(ID, format!("copying the theme: {e}")))?,
-        None => std::fs::create_dir_all(&dest).map_err(|e| bad(ID, e.to_string()))?,
+        None => crate::io::create_dir_all(&dest).map_err(|e| bad(ID, e))?,
     }
     let mut theme = found.theme;
     theme.name = name.to_string();
     let text = serde_json::to_string_pretty(&theme).map_err(|e| bad(ID, e.to_string()))?;
-    std::fs::write(dest.join("theme.json"), text).map_err(|e| bad(ID, format!("writing theme.json: {e}")))?;
+    crate::io::write_file(dest.join("theme.json"), text.as_bytes()).map_err(|e| bad(ID, format!("writing theme.json: {e}")))?;
     Ok(json!({"id": id, "name": name}))
 }
 
@@ -443,7 +462,7 @@ fn assemble(s: &mut Session, p: &Value) -> Result<Value> {
         .iter()
         .map(|v| v.as_str().map(PathBuf::from).ok_or_else(|| bad(ID, "`files` holds only paths")))
         .collect::<Result<_>>()?;
-    let missing: Vec<String> = files.iter().filter(|f| !f.is_file()).map(|f| f.display().to_string()).collect();
+    let missing: Vec<String> = files.iter().filter(|f| !crate::io::is_file(f)).map(|f| f.display().to_string()).collect();
     if !missing.is_empty() {
         return Err(bad(ID, format!("manuscript files not found, nothing was built: {}", missing.join(", "))));
     }
@@ -548,6 +567,8 @@ fn assemble(s: &mut Session, p: &Value) -> Result<Value> {
     let style_map = json!(theme.style_map);
     let mut story = 0u64;
     let mut expected_len = 0usize;
+    // Where each chapter starts in the story, for the manuscript record.
+    let mut starts: Vec<usize> = Vec::new();
     for (i, file) in files.iter().enumerate() {
         if i > 0 {
             // The next chapter goes on the end of the same story, so the text threads and paginates as one book.
@@ -566,6 +587,7 @@ fn assemble(s: &mut Session, p: &Value) -> Result<Value> {
                 run(s, "text.select", json!({"story": story, "anchor": end, "focus": end}))?;
             }
         }
+        starts.push(if i == 0 { 0 } else { s.doc()?.doc.story(designcraft_doc::StoryId(story)).map(|st| st.text.len()).unwrap_or(0) });
         let mut params = json!({"path": file.to_string_lossy(), "styleMap": style_map, "styleConflicts": "useExisting"});
         if i == 0 {
             params["frame"] = json!(frame);
@@ -583,23 +605,7 @@ fn assemble(s: &mut Session, p: &Value) -> Result<Value> {
         }
         expected_len = now;
     }
-    // A table whose columns can't hold their longest words in one column of text is set across the columns, the
-    // way a designer would, instead of shrinking the type or breaking words (tables that fit stay in their column).
-    let mut spanned = 0usize;
-    if on("tableSpan") && theme.page.columns > 1 {
-        let tw = theme.page.width - theme.page.margins.inside - theme.page.margins.outside;
-        let col_w = (tw - theme.page.gutter * f64::from(theme.page.columns - 1)) / f64::from(theme.page.columns);
-        let narrow: Vec<u64> = s.doc()?.doc.story(designcraft_doc::StoryId(story)).map(|st| st.tables.iter().filter(|(_, t)| !t.columns_fit_words(col_w)).map(|(id, _)| *id).collect()).unwrap_or_default();
-        for id in narrow {
-            run(s, "table.options", json!({"story": story, "table": id, "placement": {"kind": "spanColumns"}}))?;
-            spanned += 1;
-        }
-    }
-    // Header rows repeat when a table runs onto another page (the switch can turn that off).
-    let all_tables: Vec<u64> = s.doc()?.doc.story(designcraft_doc::StoryId(story)).map(|st| st.tables.keys().copied().collect()).unwrap_or_default();
-    for id in all_tables {
-        run(s, "table.options", json!({"story": story, "table": id, "repeatHeader": on("tableContinue")}))?;
-    }
+    let spanned = set_tables(s, story, &theme.page, on("tableSpan"), on("tableContinue"))?;
     let paginated = run(s, "text.repaginate", json!({"story": story}))?;
     if paginated.get("overset").and_then(Value::as_bool) == Some(true) {
         warnings.push("some text did not fit even after adding pages".into());
@@ -610,8 +616,60 @@ fn assemble(s: &mut Session, p: &Value) -> Result<Value> {
     {
         warnings.push(format!("the table of contents was not generated: {e}"));
     }
+    record_manuscript(s, &files, &starts, story, &theme, on("tableSpan"), on("tableContinue"));
     let pages = s.doc()?.doc.spreads.iter().map(|sp| sp.pages.len()).sum::<usize>();
     Ok(json!({"title": title, "theme": want, "pages": pages, "chapters": files.len(), "story": story, "tablesSpanned": spanned, "warnings": warnings}))
+}
+
+/// A table whose columns can't hold their longest words in one column of text is set across the columns, the way a
+/// designer would, instead of shrinking the type or breaking words (tables that fit stay in their column). Header rows
+/// repeat when a table runs onto another page. Returns how many tables were set across the columns.
+fn set_tables(s: &mut Session, story: u64, page: &ThemePage, span: bool, repeat: bool) -> Result<usize> {
+    let sid = designcraft_doc::StoryId(story);
+    let mut spanned = 0usize;
+    if span && page.columns > 1 {
+        let tw = page.width - page.margins.inside - page.margins.outside;
+        let col_w = (tw - page.gutter * f64::from(page.columns - 1)) / f64::from(page.columns);
+        let narrow: Vec<u64> = s.doc()?.doc.story(sid).map(|st| st.tables.iter().filter(|(_, t)| !t.columns_fit_words(col_w)).map(|(id, _)| *id).collect()).unwrap_or_default();
+        for id in narrow {
+            run(s, "table.options", json!({"story": story, "table": id, "placement": {"kind": "spanColumns"}}))?;
+            spanned += 1;
+        }
+    }
+    let all: Vec<u64> = s.doc()?.doc.story(sid).map(|st| st.tables.keys().copied().collect()).unwrap_or_default();
+    for id in all {
+        run(s, "table.options", json!({"story": story, "table": id, "repeatHeader": repeat}))?;
+    }
+    Ok(spanned)
+}
+
+/// Keeps what the book was assembled from, so a revised manuscript can be brought in without overwriting manual work
+/// (`publication.revise`). A chapter's fingerprint is taken now, after the tables were set, so only later edits change it.
+fn record_manuscript(s: &mut Session, files: &[PathBuf], starts: &[usize], story: u64, theme: &Theme, span: bool, repeat: bool) {
+    let (pg, style_map) = (&theme.page, &theme.style_map);
+    let Ok(st) = s.doc() else { return };
+    let Some(sty) = st.doc.story(designcraft_doc::StoryId(story)) else { return };
+    let total = sty.text.len();
+    let tw = pg.width - pg.margins.inside - pg.margins.outside;
+    let col_w = (tw - pg.gutter * f64::from(pg.columns.saturating_sub(1))) / f64::from(pg.columns.max(1));
+    let mut chapters = Vec::new();
+    for (i, file) in files.iter().enumerate() {
+        let a = starts.get(i).copied().unwrap_or(0);
+        let b = starts.get(i + 1).copied().unwrap_or(total);
+        let head = sty.text.get(a..b).and_then(|t| t.lines().next()).unwrap_or("").chars().take(200).collect::<String>();
+        chapters.push(designcraft_doc::manuscript::ManuscriptChapter {
+            source: file.to_string_lossy().into_owned(),
+            source_hash: crate::io::read(file).map(|b| designcraft_doc::manuscript::fingerprint(&b)).unwrap_or(0),
+            head,
+            len: b - a,
+            sig: designcraft_doc::manuscript::chapter_signature(sty, a..b),
+        });
+    }
+    let rec = designcraft_doc::manuscript::Manuscript { story, chapters, style_map: style_map.clone(), span_tables: span, column_width: col_w, repeat_header: repeat };
+    let _ = s.edit(|d, _| {
+        d.manuscript = Some(rec);
+        Ok(())
+    });
 }
 
 /// The text frame of spread `spread` that holds the point (or the first one), with its text area on the spread, its
@@ -633,7 +691,7 @@ fn frame_at(d: &designcraft_doc::Document, spread: usize, x: Option<f64>, y: Opt
 fn place_artwork(s: &mut Session, p: &Value) -> Result<Value> {
     const ID: &str = "publication.placeArtwork";
     let path = p.get("path").and_then(Value::as_str).ok_or_else(|| bad(ID, "`path`: the image file"))?;
-    if !std::path::Path::new(path).is_file() {
+    if !crate::io::is_file(path) {
         return Err(bad(ID, format!("{path} is not a file; nothing was placed")));
     }
     let num = |k: &str| p.get(k).and_then(Value::as_f64).filter(|v| v.is_finite());
@@ -643,24 +701,127 @@ fn place_artwork(s: &mut Session, p: &Value) -> Result<Value> {
     let (story, area, cols, gutter) =
         frame_at(&s.doc()?.doc, spread, num("x"), num("y")).ok_or_else(|| bad(ID, "that spread has no text frame to place the artwork beside; nothing was placed"))?;
     let col_w = ((area.width() - gutter * f64::from(cols - 1)) / f64::from(cols)).max(10.0);
-    let span = p.get("span").and_then(Value::as_bool).unwrap_or(false);
-    let (x, width) = if span {
-        (area.x0, area.width())
-    } else {
-        let at = num("x").unwrap_or(area.x0);
-        let col = (((at - area.x0) / (col_w + gutter)).floor().max(0.0) as u32).min(cols - 1);
-        (area.x0 + f64::from(col) * (col_w + gutter), num("width").map_or(col_w, |w| w.min(col_w)).max(10.0))
+    // How the picture is sized. Snapping to the column is a convenience for a picture dropped without a size: a size
+    // asked for (`width`, `size`) is always honoured exactly, and `snap` turns the convenience on or off explicitly.
+    let size = p.get("size").and_then(Value::as_str).unwrap_or(if p.get("span").and_then(Value::as_bool) == Some(true) { "textWidth" } else { "" });
+    if !["", "column", "free", "textWidth", "halfPage", "fullPage"].contains(&size) {
+        return Err(bad(ID, format!("unknown size `{size}` (column, free, textWidth, halfPage, fullPage)")));
+    }
+    let snap = p.get("snap").and_then(Value::as_bool).unwrap_or(size.is_empty() && num("width").is_none() || size == "column");
+    let at_x = num("x").unwrap_or(area.x0);
+    let col_x = {
+        let col = (((at_x - area.x0) / (col_w + gutter)).floor().max(0.0) as u32).min(cols - 1);
+        area.x0 + f64::from(col) * (col_w + gutter)
     };
-    let y = num("y").unwrap_or(area.y0).clamp(area.y0, area.y1);
+    // (x, y, width, height?) in spread coordinates; a height means the picture fills that frame (cropped, not squashed).
+    let (x, y, width, height) = match size {
+        "textWidth" => (area.x0, num("y").unwrap_or(area.y0).clamp(area.y0, area.y1), area.width(), None),
+        "halfPage" => (area.x0, num("y").unwrap_or(area.y0).clamp(area.y0, area.y1 - area.height() / 2.0), area.width(), Some(area.height() / 2.0)),
+        "fullPage" => (area.x0, area.y0, area.width(), Some(area.height())),
+        _ if snap => (col_x, num("y").unwrap_or(area.y0).clamp(area.y0, area.y1), num("width").map_or(col_w, |w| w.min(col_w)).max(10.0), None),
+        _ => (at_x, num("y").unwrap_or(area.y0), num("width").unwrap_or(col_w).max(10.0), None),
+    };
     let pages_before = s.doc()?.doc.pages().count();
-    let placed = run(s, "file.place", json!({"path": path, "spread": spread, "x": x, "y": y, "width": width, "link": true}))?;
-    let item = placed.get("id").and_then(Value::as_u64).ok_or_else(|| bad(ID, "the picture was not placed"))?;
+    let item = if let Some(h) = height {
+        let made = run(s, "frame.create", json!({"spread": spread, "rect": [x, y, x + width, y + h], "content": "graphic"}))?;
+        let id = made.get("id").and_then(Value::as_u64).ok_or_else(|| bad(ID, "the picture frame was not made"))?;
+        run(s, "file.place", json!({"path": path, "frame": id, "link": true}))?;
+        run(s, "object.fit", json!({"mode": "fillProportionally", "ids": [id]}))?;
+        id
+    } else {
+        let placed = run(s, "file.place", json!({"path": path, "spread": spread, "x": x, "y": y, "width": width, "link": true}))?;
+        placed.get("id").and_then(Value::as_u64).ok_or_else(|| bad(ID, "the picture was not placed"))?
+    };
     if wrap {
         run(s, "object.textWrap", json!({"ids": [item], "mode": "boundingBox", "offset": gap}))?;
     }
     run(s, "text.repaginate", json!({"story": story.0}))?;
     let pages_after = s.doc()?.doc.pages().count();
-    Ok(json!({"item": item, "story": story.0, "width": width, "x": x, "y": y, "pagesBefore": pages_before, "pagesAfter": pages_after}))
+    Ok(json!({"item": item, "story": story.0, "width": width, "height": height, "snapped": snap, "x": x, "y": y, "pagesBefore": pages_before, "pagesAfter": pages_after}))
+}
+
+fn insert_block(s: &mut Session, p: &Value) -> Result<Value> {
+    const ID: &str = "publication.insertBlock";
+    let kind = p.get("kind").and_then(Value::as_str).unwrap_or("");
+    if kind != "callout" && kind != "dataTable" {
+        return Err(bad(ID, "`kind` is callout or dataTable"));
+    }
+    let num = |k: &str| p.get(k).and_then(Value::as_f64).filter(|v| v.is_finite());
+    let spread = p.get("spread").and_then(Value::as_u64).unwrap_or(0) as usize;
+    let gap = num("gap").unwrap_or(8.0).max(0.0);
+    let (story, area, cols, gutter) =
+        frame_at(&s.doc()?.doc, spread, num("x"), num("y")).ok_or_else(|| bad(ID, "that spread has no text to place the block beside; nothing was added"))?;
+    let col_w = ((area.width() - gutter * f64::from(cols - 1)) / f64::from(cols)).max(10.0);
+    let snap = p.get("snap").and_then(Value::as_bool).unwrap_or(num("width").is_none());
+    let at_x = num("x").unwrap_or(area.x0);
+    let (x, w) = if snap {
+        let col = (((at_x - area.x0) / (col_w + gutter)).floor().max(0.0) as u32).min(cols - 1);
+        (area.x0 + f64::from(col) * (col_w + gutter), num("width").map_or(col_w, |w| w.min(col_w)).max(20.0))
+    } else {
+        (at_x, num("width").unwrap_or(col_w).max(20.0))
+    };
+    let y = num("y").unwrap_or(area.y0);
+    let h = num("height").unwrap_or(if kind == "callout" { 90.0 } else { 100.0 }).max(20.0);
+    let pages_before = s.doc()?.doc.pages().count();
+    let made = run(s, "frame.create", json!({"spread": spread, "rect": [x, y, x + w, y + h], "content": "text"}))?;
+    let id = made.get("id").and_then(Value::as_u64).ok_or_else(|| bad(ID, "the block was not made"))?;
+    let block_story = s.doc()?.doc.item(designcraft_doc::ItemId(id)).and_then(|it| it.text_frame().map(|t| t.story.0)).ok_or_else(|| bad(ID, "the block has no text"))?;
+    run(s, "object.textFrameOptions", json!({"ids": [id], "inset": 8.0, "autoSize": "heightOnly"}))?;
+    run(s, "text.select", json!({"story": block_story, "anchor": 0, "focus": 0}))?;
+    if kind == "callout" {
+        run(s, "object.fill", json!({"ids": [id], "swatch": "[Black]", "tint": 0.08}))?;
+        run(s, "object.stroke", json!({"ids": [id], "swatch": "[Black]", "weight": 1.0}))?;
+        let text = p.get("text").and_then(Value::as_str).unwrap_or("Callout: type here.");
+        run(s, "text.insert", json!({"text": text}))?;
+    } else {
+        let rows = p.get("rows").and_then(Value::as_u64).unwrap_or(4).clamp(1, 500);
+        let cols = p.get("cols").and_then(Value::as_u64).unwrap_or(2).clamp(1, 20);
+        run(s, "table.insert", json!({"rows": rows, "cols": cols, "width": w - 16.0}))?;
+    }
+    run(s, "object.textWrap", json!({"ids": [id], "mode": "boundingBox", "offset": gap}))?;
+    run(s, "text.repaginate", json!({"story": story.0}))?;
+    let pages_after = s.doc()?.doc.pages().count();
+    Ok(json!({"item": id, "story": story.0, "blockStory": block_story, "width": w, "x": x, "y": y, "pagesBefore": pages_before, "pagesAfter": pages_after}))
+}
+
+fn anchor_artwork(s: &mut Session, p: &Value) -> Result<Value> {
+    const ID: &str = "publication.anchorArtwork";
+    let id = designcraft_doc::ItemId(p.get("item").and_then(Value::as_u64).ok_or_else(|| bad(ID, "`item`: the picture to anchor"))?);
+    let position = p.get("position").and_then(Value::as_str).unwrap_or("aboveLine").to_string();
+    let (story, pos, pages_before) = {
+        let d = &s.doc()?.doc;
+        let loc = d.find(id).ok_or_else(|| bad(ID, format!("no item {}", id.0)))?;
+        let item = d.item(id).filter(|it| it.graphic().is_some()).ok_or_else(|| bad(ID, "that item is not a picture"))?;
+        let designcraft_doc::SpreadRef::Doc(spread) = loc.spread else { return Err(bad(ID, "only artwork on a page can be anchored")) };
+        let b = item.bounds();
+        let (x, y) = (b.x0, b.y0);
+        let sp = d.spreads.get(spread).ok_or_else(|| bad(ID, "no such spread"))?;
+        let frames: Vec<&designcraft_doc::Item> = sp.items.iter().map(|it| &**it).filter(|it| it.text_frame().is_some()).collect();
+        let inside = |it: &&designcraft_doc::Item| {
+            let r = d.text_xf(it).transform_rect_bbox(it.text_area());
+            x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1
+        };
+        let frame = frames.iter().find(|it| inside(it)).or_else(|| frames.first()).copied().ok_or_else(|| bad(ID, "the page has no text to anchor the picture to"))?;
+        let tf = frame.text_frame().ok_or_else(|| bad(ID, "no text frame"))?;
+        let area = d.text_xf(frame).transform_rect_bbox(frame.text_area());
+        let (cols, gutter) = (tf.options.columns.max(1), tf.options.gutter);
+        let col_w = ((area.width() - gutter * f64::from(cols - 1)) / f64::from(cols)).max(10.0);
+        if b.width() > col_w + 0.5 {
+            return Err(bad(ID, format!("the picture is {:.0} pt wide and a column {:.0} pt; it cannot be anchored in the text, so nothing was changed. Make it narrower or keep it free on the page.", b.width(), col_w)));
+        }
+        let cs = designcraft_compose::compose_story(d, tf.story, &designcraft_compose::ComposeOptions::default());
+        let fi = cs.frames.iter().position(|f| f.frame == frame.id).ok_or_else(|| bad(ID, "the text frame has no composed text"))?;
+        let inner = d.text_xf(frame).inverse() * designcraft_geom::Point::new(x, y);
+        let at = designcraft_compose::hit(&cs, fi, inner).ok_or_else(|| bad(ID, "no text at that place"))?;
+        let st = d.story(tf.story).ok_or_else(|| bad(ID, "no story"))?;
+        let para = st.para_ranges().into_iter().find(|r| r.start <= at && at < r.end.max(r.start + 1)).map_or(at, |r| r.start);
+        (tf.story, para, d.pages().count())
+    };
+    let r = run(s, "anchored.insert", json!({"ids": [id.0], "story": story.0, "pos": pos, "position": position}))?;
+    run(s, "text.repaginate", json!({"story": story.0}))?;
+    let pages_after = s.doc()?.doc.pages().count();
+    let index = s.doc()?.doc.story(story).map(|st| st.objects.len().saturating_sub(1)).unwrap_or(0);
+    Ok(json!({"story": story.0, "pos": r.get("pos"), "index": index, "pagesBefore": pages_before, "pagesAfter": pages_after}))
 }
 
 #[cfg(test)]

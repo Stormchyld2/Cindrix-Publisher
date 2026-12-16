@@ -211,13 +211,252 @@ fn placed_artwork_is_sized_to_the_column_wraps_text_and_loses_no_text() {
     let before = text(&s, story).matches("ALPHA paragraph").count();
     // Dropped wider than a column, at the left of the second page's text.
     let placed = s.execute("publication.placeArtwork", &json!({"path": png.to_string_lossy(), "spread": 1, "x": 100.0, "y": 150.0, "width": 900.0})).unwrap();
-    let col = placed["width"].as_f64().unwrap();
-    assert!(col < 300.0, "the picture is sized to a column, not the width asked: {col}");
+    // A width that is asked for is honoured; the column is only what a picture dropped without a size is snapped to.
+    assert_eq!(placed["width"], 900.0, "{placed}");
+    assert_eq!(placed["snapped"], false);
+    let snapped = s.execute("publication.placeArtwork", &json!({"path": png.to_string_lossy(), "spread": 1, "x": 100.0, "y": 150.0})).unwrap();
+    let col = snapped["width"].as_f64().unwrap();
+    assert!(col < 300.0 && snapped["snapped"] == true, "a picture dropped without a size is sized to the column it lands in: {snapped}");
+    let forced = s.execute("publication.placeArtwork", &json!({"path": png.to_string_lossy(), "spread": 1, "x": 100.0, "y": 150.0, "width": 900.0, "snap": true})).unwrap();
+    assert!(forced["width"].as_f64().unwrap() < 300.0, "snap can be asked for");
     let st = s.doc().unwrap();
     let item = st.doc.item(designcraft_doc::ItemId(placed["item"].as_u64().unwrap())).unwrap();
+    assert!(item.bounds().width() > 800.0, "the 900 pt picture really is that wide: {}", item.bounds().width());
     assert!(item.wrap.mode != designcraft_doc::WrapMode::None, "text wrap is on");
     assert_eq!(text(&s, story).matches("ALPHA paragraph").count(), before, "no manuscript text is lost");
     let pf = s.execute("preflight.run", &json!({})).unwrap();
     assert_eq!(pf["errors"], 0, "{pf}");
     assert!(s.execute("publication.placeArtwork", &json!({"path": dir.join("gone.png").to_string_lossy()})).is_err());
+}
+
+fn states(r: &Value) -> Vec<String> {
+    r["chapters"].as_array().unwrap().iter().map(|c| c["state"].as_str().unwrap().to_string()).collect()
+}
+
+fn rewrite(path: &str, from: &str, to: &str) {
+    let t = std::fs::read_to_string(path).unwrap();
+    assert!(t.contains(from));
+    std::fs::write(path, t.replace(from, to)).unwrap();
+}
+
+fn type_at(s: &mut Session, story: u64, needle: &str, typed: &str) {
+    let pos = text(s, story).find(needle).unwrap_or_else(|| panic!("{needle} missing"));
+    s.execute("text.select", &json!({"story": story, "anchor": pos, "focus": pos})).unwrap();
+    s.execute("text.insert", &json!({"text": typed})).unwrap();
+}
+
+#[test]
+fn a_revised_manuscript_replaces_untouched_chapters_and_never_overwrites_manual_work() {
+    let dir = scratch("revise");
+    let files = [chapter(&dir, "1.md", "Alpha Chapter", "ALPHA", 12), chapter(&dir, "2.md", "Beta Chapter", "BETA", 12), chapter(&dir, "3.md", "Gamma Chapter", "GAMMA", 12)];
+    let png = dir.join("p.png");
+    let mut img = image::RgbImage::new(300, 200);
+    img.pixels_mut().for_each(|p| *p = image::Rgb([200, 120, 40]));
+    img.save(&png).unwrap();
+    let mut s = Session::new();
+    let r = s.execute("publication.assemble", &json!({"files": files, "theme": "field-manual", "themesDir": dir.join("none").to_string_lossy()})).unwrap();
+    let story = r["story"].as_u64().unwrap();
+    // Nothing has changed yet.
+    let st = s.execute("publication.manuscript", &json!({})).unwrap();
+    assert_eq!(states(&st), ["unchanged", "unchanged", "unchanged"], "{st}");
+    // The author's own work: artwork on a page, and a sentence typed into chapter two.
+    let art = s.execute("publication.placeArtwork", &json!({"path": png.to_string_lossy(), "spread": 1, "x": 100.0, "y": 150.0})).unwrap();
+    let art_id = art["item"].as_u64().unwrap();
+    type_at(&mut s, story, "BETA paragraph 3", "MANUAL EDIT. ");
+    let st = s.execute("publication.manuscript", &json!({})).unwrap();
+    assert_eq!(states(&st), ["unchanged", "manualEdits", "unchanged"], "{st}");
+    // The manuscript is revised: chapter one and two change, a fourth file arrives.
+    rewrite(&files[0], "ALPHA paragraph 0", "ALPHA REVISED paragraph 0");
+    rewrite(&files[1], "BETA paragraph 0", "BETA REVISED paragraph 0");
+    let fourth = chapter(&dir, "4.md", "Delta Chapter", "DELTA", 6);
+    let mut all: Vec<String> = files.to_vec();
+    all.push(fourth.clone());
+
+    let dry = s.execute("publication.revise", &json!({"files": all, "dryRun": true})).unwrap();
+    assert_eq!(states(&dry), ["updated", "conflict", "unchanged", "added"], "{dry}");
+    assert!(!text(&s, story).contains("ALPHA REVISED"), "a dry run changes nothing");
+
+    let r = s.execute("publication.revise", &json!({"files": all})).unwrap();
+    assert_eq!((r["updated"].as_u64(), r["conflicts"].as_u64(), r["added"].as_u64()), (Some(1), Some(1), Some(1)), "{r}");
+    let t = text(&s, story);
+    assert!(t.contains("ALPHA REVISED paragraph 0"), "the untouched chapter took the revision");
+    assert!(t.contains("MANUAL EDIT. ") && !t.contains("BETA REVISED"), "the chapter with manual work is left exactly as it was");
+    assert_eq!(t.matches("BETA paragraph").count(), 12, "none of the conflicting chapter's text was lost");
+    assert_eq!(t.matches("GAMMA paragraph").count(), 12);
+    assert!(t.contains("Delta Chapter") && t.matches("DELTA paragraph").count() == 6, "the new chapter was added");
+    assert!(s.doc().unwrap().doc.item(designcraft_doc::ItemId(art_id)).is_some(), "manually placed artwork is still there");
+    // The conflict stays visible until the author resolves it, and the chapters are in the order they were.
+    let st = s.execute("publication.manuscript", &json!({})).unwrap();
+    assert_eq!(states(&st), ["unchanged", "manualEditsAndSourceChanged", "unchanged", "unchanged"], "{st}");
+    let again = s.execute("publication.revise", &json!({"files": all})).unwrap();
+    assert_eq!((again["updated"].as_u64(), again["conflicts"].as_u64()), (Some(0), Some(1)), "{again}");
+    let at = |m: &str| t.find(m).unwrap();
+    assert!(at("Alpha Chapter") < at("Beta Chapter") && at("Beta Chapter") < at("Gamma Chapter") && at("Gamma Chapter") < at("Delta Chapter"));
+
+    // Replacing manual work is deliberate, named, and one undo from coming back.
+    let o = s.execute("publication.revise", &json!({"files": all, "overwrite": [files[1].clone()]})).unwrap();
+    assert_eq!(o["updated"], 1, "{o}");
+    let t = text(&s, story);
+    assert!(t.contains("BETA REVISED") && !t.contains("MANUAL EDIT"));
+    // Replacing a chapter in the middle of the book leaves every chapter heading in its heading style.
+    let headings = s.doc().unwrap().doc.story(StoryId(story)).unwrap().paras.iter().filter(|p| p.style == "Chapter Title").count();
+    assert_eq!(headings, 4, "each of the four chapter headings keeps the theme's heading style");
+    let st = s.execute("publication.manuscript", &json!({})).unwrap();
+    assert!(states(&st).iter().all(|x| x == "unchanged"), "{st}");
+}
+
+#[test]
+fn a_revision_that_cannot_be_applied_changes_nothing_and_the_record_survives_saving() {
+    let dir = scratch("revise-safe");
+    let files = [chapter(&dir, "1.md", "Alpha Chapter", "ALPHA", 6), chapter(&dir, "2.md", "Beta Chapter", "BETA", 6)];
+    let mut s = Session::new();
+    let r = s.execute("publication.assemble", &json!({"files": files, "theme": "classic-book", "themesDir": dir.join("none").to_string_lossy()})).unwrap();
+    let story = r["story"].as_u64().unwrap();
+    let before = text(&s, story);
+    let all = vec![files[0].clone(), files[1].clone(), dir.join("missing.md").to_string_lossy().into_owned()];
+    assert!(s.execute("publication.revise", &json!({"files": all})).is_err(), "a file that is not there is refused before anything changes");
+    assert_eq!(text(&s, story), before);
+    // A chapter whose heading the author removed cannot be located: it is reported, not guessed at.
+    type_at(&mut s, story, "Beta Chapter", "X");
+    rewrite(&files[1], "BETA paragraph 0", "BETA CHANGED paragraph 0");
+    let r = s.execute("publication.revise", &json!({})).unwrap();
+    assert_eq!(r["updated"], 0, "{r}");
+    assert!(!text(&s, story).contains("BETA CHANGED"));
+    // The record is part of the saved file.
+    let out = dir.join("book.designcraft");
+    s.execute("file.saveAs", &json!({"path": out.to_string_lossy()})).unwrap();
+    let mut s2 = Session::new();
+    s2.execute("file.open", &json!({"path": out.to_string_lossy()})).unwrap();
+    let st = s2.execute("publication.manuscript", &json!({})).unwrap();
+    assert_eq!(st["assembled"], true, "{st}");
+    assert_eq!(st["chapters"].as_array().unwrap().len(), 2);
+}
+
+#[test]
+fn artwork_can_be_any_size_and_place_across_columns_half_a_page_or_a_whole_page() {
+    let dir = scratch("art-free");
+    let files = [chapter(&dir, "a.md", "Alpha Chapter", "ALPHA", 40)];
+    let png = dir.join("p.png");
+    let mut img = image::RgbImage::new(300, 200);
+    img.pixels_mut().for_each(|p| *p = image::Rgb([40, 120, 200]));
+    img.save(&png).unwrap();
+    let mut s = Session::new();
+    let r = s.execute("publication.assemble", &json!({"files": files, "theme": "field-manual", "themesDir": dir.join("none").to_string_lossy()})).unwrap();
+    let story = r["story"].as_u64().unwrap();
+    let words = text(&s, story).matches("ALPHA paragraph").count();
+    let size_of = |s: &Session, r: &Value| {
+        let b = s.doc().unwrap().doc.item(designcraft_doc::ItemId(r["item"].as_u64().unwrap())).unwrap().bounds();
+        (b.width(), b.height())
+    };
+    let mut widths = Vec::new();
+    for (size, extra) in [("column", json!({})), ("textWidth", json!({})), ("halfPage", json!({})), ("fullPage", json!({})), ("free", json!({"width": 130.0, "x": 200.0, "y": 300.0}))] {
+        let mut params = json!({"path": png.to_string_lossy(), "spread": 1, "size": size});
+        for (k, v) in extra.as_object().unwrap() {
+            params[k] = v.clone();
+        }
+        let r = s.execute("publication.placeArtwork", &params).unwrap_or_else(|e| panic!("{size}: {e}"));
+        widths.push((size, size_of(&s, &r)));
+        assert_eq!(text(&s, story).matches("ALPHA paragraph").count(), words, "{size}: no text lost");
+    }
+    let w = |n: &str| widths.iter().find(|(k, _)| *k == n).unwrap().1;
+    assert!(w("textWidth").0 > w("column").0 * 1.5, "across the columns is wider than one column: {widths:?}");
+    assert!(w("fullPage").1 > w("halfPage").1 * 1.5, "a full page is taller than half a page: {widths:?}");
+    assert!((w("free").0 - 130.0).abs() < 1.0, "a free size is exactly what was asked: {widths:?}");
+    assert!(s.execute("publication.placeArtwork", &json!({"path": png.to_string_lossy(), "size": "huge"})).is_err());
+}
+
+#[test]
+fn anchored_artwork_moves_with_its_text_and_counts_as_manual_work_in_a_revision() {
+    let dir = scratch("anchor");
+    let files = [chapter(&dir, "1.md", "Alpha Chapter", "ALPHA", 14), chapter(&dir, "2.md", "Beta Chapter", "BETA", 14)];
+    let png = dir.join("p.png");
+    let mut img = image::RgbImage::new(300, 200);
+    img.pixels_mut().for_each(|p| *p = image::Rgb([40, 200, 120]));
+    img.save(&png).unwrap();
+    let mut s = Session::new();
+    let r = s.execute("publication.assemble", &json!({"files": files, "theme": "field-manual", "themesDir": dir.join("none").to_string_lossy()})).unwrap();
+    let story = r["story"].as_u64().unwrap();
+    // A picture wider than a column cannot be anchored in it: refused, nothing changes.
+    let wide = s.execute("publication.placeArtwork", &json!({"path": png.to_string_lossy(), "spread": 1, "x": 100.0, "y": 200.0, "width": 800.0})).unwrap();
+    let before = text(&s, story);
+    let err = s.execute("publication.anchorArtwork", &json!({"item": wide["item"]})).unwrap_err().to_string();
+    assert!(err.contains("cannot be anchored"), "{err}");
+    assert_eq!(text(&s, story), before);
+    assert!(s.doc().unwrap().doc.story(StoryId(story)).unwrap().objects.is_empty());
+    // A column-wide picture anchors to the paragraph beside it and takes its text along.
+    let art = s.execute("publication.placeArtwork", &json!({"path": png.to_string_lossy(), "spread": 1, "x": 100.0, "y": 200.0})).unwrap();
+    let a = s.execute("publication.anchorArtwork", &json!({"item": art["item"]})).unwrap();
+    assert_eq!(s.doc().unwrap().doc.story(StoryId(story)).unwrap().objects.len(), 1, "{a}");
+    let mark_at = |s: &Session| text(s, story).find(designcraft_doc::anchored::OBJECT_MARK).expect("the anchor is in the text");
+    let m0 = mark_at(&s);
+    let para_before = {
+        let t = text(&s, story);
+        t[m0..].lines().nth(1).unwrap_or("").chars().take(30).collect::<String>()
+    };
+    // Typing before it moves the anchor with the text it belongs to.
+    s.execute("text.select", &json!({"story": story, "anchor": 0, "focus": 0})).unwrap();
+    s.execute("text.insert", &json!({"text": "Inserted words at the very start. "})).unwrap();
+    let m1 = mark_at(&s);
+    assert!(m1 > m0, "the anchor moved with the text: {m0} -> {m1}");
+    assert!(text(&s, story)[m1..].lines().nth(1).unwrap_or("").starts_with(&para_before[..10.min(para_before.len())]));
+    // Undo the typing, then revise: the chapter holding the anchored picture has manual work in it.
+    s.execute("edit.undo", &json!({})).unwrap();
+    let t = text(&s, story);
+    let m = mark_at(&s);
+    let holds_alpha = t.find("Beta Chapter").is_none_or(|b| m < b);
+    rewrite(&files[0], "ALPHA paragraph 0", "ALPHA REVISED paragraph 0");
+    rewrite(&files[1], "BETA paragraph 0", "BETA REVISED paragraph 0");
+    let r = s.execute("publication.revise", &json!({})).unwrap();
+    let st = states(&r);
+    let (with_art, without) = if holds_alpha { (0, 1) } else { (1, 0) };
+    assert_eq!(st[with_art], "conflict", "{r}");
+    assert_eq!(st[without], "updated", "{r}");
+    assert_eq!(s.doc().unwrap().doc.story(StoryId(story)).unwrap().objects.len(), 1, "the anchored picture survived the revision");
+}
+
+#[test]
+fn callouts_and_data_tables_are_editable_blocks_the_text_wraps_around_and_table_controls_work() {
+    let dir = scratch("blocks");
+    let md = dir.join("t.md");
+    std::fs::write(&md, format!("# Title\n\n{}\n\n| A | B |\n|---|---|\n| 1 | 2 |\n| 3 | 4 |\n\n{}\n", "Alpha text runs on and on. ".repeat(120), "Omega text runs on and on. ".repeat(120))).unwrap();
+    let mut s = Session::new();
+    let r = s.execute("publication.assemble", &json!({"files": [md.to_string_lossy()], "theme": "field-manual", "themesDir": dir.join("none").to_string_lossy()})).unwrap();
+    let story = r["story"].as_u64().unwrap();
+    let words = text(&s, story).matches("text runs").count();
+    for kind in ["callout", "dataTable"] {
+        let b = s.execute("publication.insertBlock", &json!({"kind": kind, "spread": 1, "x": 100.0, "y": 150.0})).unwrap_or_else(|e| panic!("{kind}: {e}"));
+        let item = s.doc().unwrap().doc.item(designcraft_doc::ItemId(b["item"].as_u64().unwrap())).unwrap();
+        assert!(item.wrap.mode != designcraft_doc::WrapMode::None, "{kind}: the text wraps around it");
+        assert_eq!(text(&s, story).matches("text runs").count(), words, "{kind}: no manuscript text lost");
+    }
+    // The controls Standard Mode shows for a table all run, on the table in the manuscript.
+    let tid = *s.doc().unwrap().doc.story(StoryId(story)).unwrap().tables.keys().next().unwrap();
+    let t = json!({"story": story, "table": tid});
+    let with = |extra: Value| {
+        let mut p = t.clone();
+        for (k, v) in extra.as_object().unwrap() {
+            p[k] = v.clone();
+        }
+        p
+    };
+    for (cmd, params) in [
+        ("table.options", json!({"placement": {"kind": "spanColumns"}})),
+        ("table.options", json!({"placement": {"kind": "fitColumn"}})),
+        ("table.options", json!({"repeatHeader": false})),
+        ("table.options", json!({"headerRows": 1})),
+        ("table.insertRow", json!({"where": "below", "row": 1})),
+        ("table.insertColumn", json!({"where": "right", "col": 0})),
+        ("table.distributeColumns", json!({})),
+        ("table.distributeRows", json!({})),
+        ("table.convertRowsToHeader", json!({"row": 1})),
+        ("table.deleteRow", json!({"row": 2})),
+        ("table.deleteColumn", json!({"col": 2})),
+        ("table.options", json!({"altRows": {"first": 1, "firstColor": "[Black]", "firstTint": 0.08, "next": 1, "nextColor": "[Paper]", "nextTint": 1, "skipFirst": 1, "skipLast": 0}})),
+        ("table.options", json!({"altRows": null})),
+    ] {
+        s.execute(cmd, &with(params.clone())).unwrap_or_else(|e| panic!("{cmd} {params}: {e}"));
+    }
+    let g = s.execute("table.get", &with(json!({"cells": false}))).unwrap();
+    assert_eq!(g["options"]["placement"]["kind"], "fitColumn", "{g}");
+    assert_eq!(g["options"]["repeatHeader"], false, "{g}");
 }

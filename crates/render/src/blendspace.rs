@@ -122,6 +122,7 @@ fn same_document(old: &Document, new: &Document) -> bool {
         footnote_options,
         xref_formats,
         index,
+        manuscript,
         created,
         modified,
         next_id,
@@ -165,6 +166,7 @@ fn same_document(old: &Document, new: &Document) -> bool {
         && old.footnote_options == *footnote_options
         && old.xref_formats == *xref_formats
         && old.index == *index
+        && old.manuscript == *manuscript
         && old.created == *created
         && old.modified == *modified
         && old.next_id == *next_id

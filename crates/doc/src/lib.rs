@@ -28,6 +28,7 @@ pub mod ids;
 pub mod index;
 pub mod item;
 pub mod items;
+pub mod manuscript;
 pub mod mojikumi;
 pub mod notes;
 pub mod numbering;
@@ -1074,6 +1075,10 @@ pub struct Document {
     /// The generated index (kept for Update Index).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub index: Option<index::IndexSpec>,
+    /// What a publication was assembled from (Cindrix Publisher): the manuscript files and each chapter's state when
+    /// it was assembled, so a revised manuscript can be brought in without overwriting manual work.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub manuscript: Option<manuscript::Manuscript>,
     /// Creation / last save time (Unix seconds, UTC).
     #[serde(default)]
     pub created: i64,

@@ -19,6 +19,18 @@ use std::path::{Path, PathBuf};
 /// Files that may touch the file system, with why. Paths are relative to `crates/`. A file not
 /// listed here, and not a test file or test module, must not.
 const ALLOWED: &[(&str, &str)] = &[
+    (
+        "ui-egui/src/app/files.rs",
+        "copies files the person chose in the window's own file dialog into the asset library folder; no command or agent parameter names a path here",
+    ),
+    (
+        "ui-egui/src/standard/design.rs",
+        "lists and thumbnails the design-asset folders (the library under the settings folder and the installed themes' asset folders); the host's own folders, not a command parameter",
+    ),
+    (
+        "ui-egui/src/standard/library.rs",
+        "the Standard Mode library list: a small file in the settings folder and the metadata of manuscript files the person picked in the window's file dialog",
+    ),
     ("engine/src/io.rs", "the checked gateway: every read and write a command makes"),
     ("engine/src/file_access.rs", "the root check itself (resolves links with the file system)"),
     (

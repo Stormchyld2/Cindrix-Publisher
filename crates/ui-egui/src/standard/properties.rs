@@ -115,7 +115,85 @@ fn field(ui: &mut Ui, label: &str, v: f64, suffix: &str, speed: f64) -> Option<f
     (r.drag_stopped() || (r.changed() && !r.dragged() && r.lost_focus())).then_some(v)
 }
 
+/// The selection is an object anchored in the text: it moves with its paragraph.
+fn anchored_section(app: &mut DesignApp, ui: &mut Ui) {
+    skin::section(ui, "p_anchor", &tr(app, "Anchored to text"), true, |ui| {
+        ui.label(RichText::new(tr(app, "This picture moves with the paragraph it belongs to.")).size(12.5).color(skin::WEAK));
+        ui.horizontal_wrapped(|ui| {
+            for (label, pos) in [("Above the line", "aboveLine"), ("In the line", "inline")] {
+                if ui.button(tr(app, label)).clicked() {
+                    let _ = app.run("anchored.options", json!({"position": pos}));
+                }
+            }
+            if ui.button(tr(app, "Release to page")).on_hover_text(tr(app, "Put it back on the page where it is now")).clicked() {
+                let _ = app.run("anchored.release", json!({}));
+            }
+        });
+    });
+}
+
+/// Placement of the selected table, its header, and the usual row and column changes.
+fn table_section(app: &mut DesignApp, ui: &mut Ui) {
+    let Ok(g) = app.run("table.get", json!({"cells": false})) else { return };
+    let kind = g["options"]["placement"]["kind"].as_str().unwrap_or("fitColumn").to_string();
+    let repeat = g["options"]["repeatHeader"].as_bool().unwrap_or(true);
+    let header = g["headerRows"].as_u64().unwrap_or(0) as f64;
+    skin::section(ui, "p_table", &tr(app, "Table"), true, |ui| {
+        ui.label(RichText::new(tr(app, "Placement")).size(13.0).color(skin::WEAK));
+        let cur = TABLE_PLACEMENTS.iter().position(|(_, k)| *k == kind).unwrap_or(0);
+        let items: Vec<String> = TABLE_PLACEMENTS.iter().map(|(l, _)| tr(app, l)).collect();
+        let now = skin::pick(ui, "p_table_place", &tr(app, "Table placement"), &items, cur);
+        if now != cur {
+            let _ = app.run("table.options", json!({"placement": {"kind": TABLE_PLACEMENTS[now].1}}));
+        }
+        let mut rep = repeat;
+        let label = tr(app, "Repeat header rows on each page");
+        if ui.checkbox(&mut rep, label).changed() {
+            let _ = app.run("table.options", json!({"repeatHeader": rep}));
+        }
+        ui.horizontal(|ui| {
+            if let Some(v) = field(ui, &tr(app, "Header rows"), header, "", 0.1) {
+                let _ = app.run("table.options", json!({"headerRows": v.max(0.0).round() as u64}));
+            }
+        });
+        ui.horizontal_wrapped(|ui| {
+            for (label, cmd, params) in TABLE_ACTIONS {
+                if ui.button(tr(app, label)).clicked() {
+                    let p: Value = serde_json::from_str(params).unwrap_or_default();
+                    let _ = app.run(cmd, p);
+                }
+            }
+        });
+    });
+}
+
+/// Table placement choices: label, `table.options` placement kind.
+const TABLE_PLACEMENTS: [(&str, &str); 3] = [("In the column", "fitColumn"), ("Across the columns", "spanColumns"), ("On its own page", "ownPage")];
+
+/// Row and column buttons: label, command, parameters (the target is the selected cells).
+const TABLE_ACTIONS: [(&str, &str, &str); 8] = [
+    ("Row above", "table.insertRow", r#"{"where":"above"}"#),
+    ("Row below", "table.insertRow", r#"{"where":"below"}"#),
+    ("Column left", "table.insertColumn", r#"{"where":"left"}"#),
+    ("Column right", "table.insertColumn", r#"{"where":"right"}"#),
+    ("Delete row", "table.deleteRow", "{}"),
+    ("Delete column", "table.deleteColumn", "{}"),
+    ("Equal columns", "table.distributeColumns", "{}"),
+    ("Make header", "table.convertRowsToHeader", "{}"),
+];
+
 pub(crate) fn show(app: &mut DesignApp, ui: &mut Ui) {
+    if let Some(st) = app.session.active() {
+        let in_table = st.selection.cells.is_some() || st.selection.text.as_ref().is_some_and(|t| t.cell.is_some());
+        if st.selection.anchored.is_some() {
+            anchored_section(app, ui);
+            return;
+        }
+        if in_table {
+            table_section(app, ui);
+            return;
+        }
+    }
     let Some(sel) = read(app) else {
         page_properties(app, ui);
         return;
@@ -147,6 +225,12 @@ pub(crate) fn show(app: &mut DesignApp, ui: &mut Ui) {
         skin::section(ui, "p_text", &tr(app, "Text frame"), true, |ui| text_frame(app, ui, &ids));
     }
     skin::section(ui, "p_place", &tr(app, "Placement"), true, |ui| {
+        if sel.picture && ui.button(tr(app, "Anchor to text")).on_hover_text(tr(app, "The picture moves with the paragraph beside it when the text reflows")).clicked() {
+            match app.run("publication.anchorArtwork", json!({"item": sel.id})) {
+                Ok(_) => app.status(tr(app, "Picture anchored to its text")),
+                Err(e) => app.status(&e),
+            }
+        }
         ui.label(RichText::new(tr(app, "Text wrap")).size(13.0).color(skin::WEAK));
         let items: Vec<String> = WRAPS.iter().map(|(l, _)| tr(app, l)).collect();
         let now = skin::pick(ui, "p_wrap", &tr(app, "Text wrap"), &items, sel.wrap);
@@ -327,14 +411,13 @@ mod tests {
     fn every_command_the_panel_runs_is_registered() {
         let known: Vec<_> = designcraft_engine::cmd::command_specs().iter().map(|s| s.id).collect();
         let src = include_str!("properties.rs");
+        // Every string literal that names a command of the families the panel uses.
         let used: std::collections::BTreeSet<&str> = src
-            .split("app.run(")
-            .skip(1)
-            .chain(src.split("(\"").skip(1).filter(|c| c.starts_with("transform.") || c.starts_with("image.") || c.starts_with("object.")))
-            .filter_map(|c| c.trim_start_matches('"').split('"').next())
-            .filter(|c| c.contains('.') && !c.ends_with('.') && !c.contains(' ') && c.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '.'))
+            .split('"')
+            .filter(|c| ["transform.", "image.", "object.", "table.", "anchored.", "publication.", "tool."].iter().any(|f| c.starts_with(f)))
+            .filter(|c| c.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '.') && !c.ends_with('.'))
             .collect();
-        assert!(used.len() >= 6, "found only {used:?}");
+        assert!(used.len() >= 12, "found only {used:?}");
         for c in used {
             assert!(known.contains(&c) || crate::menus::UI_COMMANDS.iter().any(|u| u.0 == c), "{c} is not a registered command");
         }
