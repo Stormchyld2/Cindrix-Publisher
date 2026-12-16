@@ -13,6 +13,8 @@ pub fn shown(app: &DesignApp, id: &str) -> bool {
 /// UI commands: (id, label, shortcut, params).
 pub const UI_COMMANDS: &[(&str, &str, Option<&str>, &str)] = &[
     ("app.newDocumentDialog", "New Document…", Some("Cmd+N"), "{}"),
+    ("app.standardMode", "Standard Mode", None, "{} — the simplified author layout over the same document and history (prototype)"),
+    ("app.expertMode", "Expert Mode", None, "{} — the full DesignCraft layout (the default)"),
     ("app.openDialog", "Open…", Some("Cmd+O"), "{path?} — without a path, choose the file in a dialog"),
     ("app.openRecent", "Open Recent File", None, "{index} — file.openRecent, with an alert when the file can't be opened"),
     (

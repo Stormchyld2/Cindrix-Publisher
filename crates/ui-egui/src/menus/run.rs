@@ -285,6 +285,10 @@ fn run_ui_part1(app: &mut DesignApp, id: &str, p: &Value) -> Option<Result<Value
             app.pending_window_commands.push(egui::ViewportCommand::BeginResize(edge));
             Ok(Value::Null)
         }
+        "app.standardMode" | "app.expertMode" => {
+            app.ui.standard.mode = id == "app.standardMode";
+            Ok(json!({"mode": if app.ui.standard.mode { "standard" } else { "expert" }}))
+        }
         "app.newDocumentDialog" => {
             // In the default units (Preferences with no document open).
             let fields = crate::new_document::defaults_for(&app.session.default_new_document());

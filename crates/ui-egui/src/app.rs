@@ -313,7 +313,10 @@ impl DesignApp {
         if dbg {
             eprintln!("root start {:?}", ui.available_rect_before_wrap());
         }
-        if !presenting {
+        let standard = self.ui.standard.mode && !presenting;
+        if standard {
+            crate::standard::show(self, ui);
+        } else if !presenting {
             chrome::app_bar(self, ui);
             if dbg {
                 eprintln!("after app bar {:?}", ui.available_rect_before_wrap());
@@ -329,14 +332,16 @@ impl DesignApp {
                 toolbar::show(self, ui);
             }
         }
-        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(t.pasteboard)).show(ui, |ui| {
-            // The panel layout holds the canvas as its protected `canvas` panel.
-            if presenting || self.ui.hidden_panels != 0 {
-                self.canvas_area(ui, presenting);
-            } else {
-                panel_docking::show(self, ui);
-            }
-        });
+        if !standard {
+            egui::CentralPanel::default().frame(egui::Frame::NONE.fill(t.pasteboard)).show(ui, |ui| {
+                // The panel layout holds the canvas as its protected `canvas` panel.
+                if presenting || self.ui.hidden_panels != 0 {
+                    self.canvas_area(ui, presenting);
+                } else {
+                    panel_docking::show(self, ui);
+                }
+            });
+        }
         // New Window: pane 1 in a window of its own.
         if !self.second_window {
             // Nothing of it is open: the next New Window is placed from where its parent and its display are then.

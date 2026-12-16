@@ -47,6 +47,7 @@ pub mod render_worker;
 mod rtl;
 mod section_options;
 pub mod separations;
+mod standard;
 mod shortcut_import;
 mod shortcuts_dialog;
 pub mod story_editor;
