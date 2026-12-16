@@ -195,3 +195,41 @@ fn the_three_placements_follow_the_text_stay_on_the_page_or_sit_behind_it() {
     let (a, t) = (order.iter().position(|id| *id == art.as_u64().unwrap()).unwrap(), order.iter().position(|id| matches!(s.doc().unwrap().doc.item(designcraft_doc::ItemId(*id)).unwrap().content, Content::Text(_))).unwrap());
     assert!(a < t, "the artwork is behind the text frame: {order:?}");
 }
+
+/// Lines whose slot overlaps the artwork's current bounding box (spread coordinates; the text frame is untransformed and its lines are already in spread space).
+fn lines_hitting(s: &Session, story: u64, art: &Value) -> usize {
+    let st = s.doc().unwrap();
+    let id = serde_json::from_value(art.clone()).unwrap();
+    let b = st.doc.item(id).unwrap().bounds();
+    let cs = s.cache.get(&st.doc, StoryId(story), None);
+    cs.frames[0]
+        .lines
+        .iter()
+        .filter(|l| {
+            let (x0, x1) = (l.x0, l.x1);
+            let (y0, y1) = (l.baseline - l.ascent, l.baseline + l.descent);
+            x0 < b.x1 && x1 > b.x0 && y0 < b.y1 && y1 > b.y0
+        })
+        .count()
+}
+
+#[test]
+fn transforming_artwork_recomposes_the_text_around_its_new_shape() {
+    for (cmd, params) in [
+        ("transform.rotate", json!({"angle": 35})),
+        ("transform.shear", json!({"angle": 25})),
+        ("transform.scale", json!({"x": 1.8, "y": 1.8})),
+        ("transform.flip", json!({"axis": "horizontal"})),
+    ] {
+        let (mut s, story) = manuscript();
+        let text = story_text(&s, story);
+        let art = place_art(&mut s, 60.0, 100.0, 120.0);
+        s.execute("selection.set", &json!({"ids": [art]})).unwrap();
+        let before = lines(&s, story);
+        s.execute(cmd, &params).unwrap_or_else(|e| panic!("{cmd}: {e}"));
+        assert_eq!(lines_hitting(&s, story, &art), 0, "{cmd}: text runs through the transformed artwork");
+        assert_eq!(story_text(&s, story), text, "{cmd}: no text lost");
+        s.execute("edit.undo", &json!({})).unwrap();
+        assert_eq!(lines(&s, story), before, "{cmd}: undo restores the composition");
+    }
+}
