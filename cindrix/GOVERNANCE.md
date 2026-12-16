@@ -1,8 +1,10 @@
 # Cindrix Publisher: governance
 
 Established 2026-12-15 under the Foundation Establishment directive. This directory (`cindrix/`) is the only
-place Cindrix-specific project documents live. Upstream files are not edited, so upstream releases keep
-merging cleanly (one exception, recorded in `REGISTERS.md` section 3: a one-line pointer in `CLAUDE.md`).
+place Cindrix-specific project documents live. Upstream files are preserved so upstream releases keep
+merging cleanly. Author-approved instruction-only exceptions are recorded in `REGISTERS.md` section 3:
+a one-line pointer in `CLAUDE.md` and the repository-specific Standard Mode completeness rule appended to
+`AGENTS.md` outside the protected upstream standards block.
 
 | Document | Holds |
 |---|---|
@@ -71,7 +73,8 @@ in force for all code in this repository. The ones that most affect Cindrix work
 - Checks before a change is reported done: `cargo test -p <crate>`, `cargo clippy -p <crate> --all-targets -- -D warnings`,
   `cargo xtask layers`, `cargo xtask assets`. Never report a check that did not run as passed (rule 33).
 
-**Cindrix rules** are the ones in this file and in `REGISTERS.md`. Where a Cindrix rule and an upstream rule
+**Cindrix rules** are the ones in this file and in `REGISTERS.md`, including the repository-specific
+[Standard Mode completeness rule (AD-018)](../AGENTS.md#cindrix-publisher-standard-mode-completeness-ad-018). Where a Cindrix rule and an upstream rule
 differ, the stricter applies, and the difference is recorded as an author decision.
 
 Upstream rules that are about contributing to upstream (claiming issues, opening PRs against
