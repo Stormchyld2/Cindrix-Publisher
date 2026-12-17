@@ -16,6 +16,7 @@ pub fn show(app: &mut DesignApp, ui: &mut Ui) {
     let recent = app.session.prefs.recent_files.clone();
     let ctx = ui.ctx().clone();
     app.ui.standard.library.refresh(&ctx, &recent);
+    new_book_dialog(app, &ctx);
     // The status bar: "Ready", the library size at the right.
     let count = app.ui.standard.library.entries.len();
     egui::Panel::bottom("cindrix_dash_status").exact_size(30.0).frame(egui::Frame::NONE.fill(skin::NAV).inner_margin(egui::Margin::symmetric(14, 0))).show(ui, |ui| {
@@ -76,13 +77,12 @@ fn start_cards(app: &mut DesignApp, ui: &mut Ui, pad: f32) {
             resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, *title));
             if resp.clicked() {
                 match i {
-                    0 => {
-                        app.ui.standard.assembly.reset();
-                        app.ui.standard.workspace = Workspace::Assembly;
-                    }
+                    0 => open_new_book(app),
                     1 => app.ui.standard.library.new_collection = Some(String::new()),
                     2 => {
-                        let _ = app.run("app.openDialog", json!({}));
+                        if let Err(e) = app.pick_and_open("publication") {
+                            app.status(&e);
+                        }
                     }
                     _ => app.ui.standard.library.collection = None,
                 }
@@ -171,6 +171,7 @@ fn cards_grid(app: &mut DesignApp, ui: &mut Ui) {
     let now = SystemTime::now();
     let mut open: Option<usize> = None;
     let mut status: Option<(String, &'static str)> = None;
+    let mut collection: Option<(String, String)> = None;
     for row in items.chunks(cols) {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = gap;
@@ -213,6 +214,20 @@ fn cards_grid(app: &mut DesignApp, ui: &mut Ui) {
                                 if ui.button(tr(app, "Open")).clicked() {
                                     open = Some(e.recent_index);
                                 }
+                                let collections: Vec<String> = app.ui.standard.library.collections().to_vec();
+                                ui.menu_button(tr(app, "Collection"), |ui| {
+                                    if ui.button(tr(app, "None")).clicked() {
+                                        collection = Some((e.path.clone(), String::new()));
+                                    }
+                                    for c in &collections {
+                                        if ui.selectable_label(&e.collection == c, c).clicked() {
+                                            collection = Some((e.path.clone(), c.clone()));
+                                        }
+                                    }
+                                    if collections.is_empty() {
+                                        ui.label(tr(app, "Create a collection first (New Collection)."));
+                                    }
+                                });
                                 ui.menu_button(tr(app, "Status"), |ui| {
                                     for s in library::STATUSES {
                                         if ui.button(s).clicked() {
@@ -233,14 +248,16 @@ fn cards_grid(app: &mut DesignApp, ui: &mut Ui) {
                         ui.painter().text(r.center() + vec2(0.0, 24.0), Align2::CENTER_CENTER, tr(app, "New Publication"), FontId::proportional(16.0), Color32::WHITE);
                         resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "New Publication"));
                         if resp.clicked() {
-                            app.ui.standard.assembly.reset();
-                            app.ui.standard.workspace = Workspace::Assembly;
+                            open_new_book(app);
                         }
                     }
                 }
             }
         });
         ui.add_space(gap - 8.0);
+    }
+    if let Some((path, c)) = collection {
+        app.ui.standard.library.set_collection(&path, &c);
     }
     if let Some((path, s)) = status {
         app.ui.standard.library.set_status(&path, s);
@@ -288,4 +305,56 @@ fn cover(ui: &Ui, e: &library::Entry, r: Rect) {
     let g = ui.painter().layout(e.title.to_uppercase(), FontId::proportional(r.width() * 0.13), Color32::WHITE, r.width() - 12.0);
     let pos = egui::pos2(r.left() + 6.0, r.center().y - g.size().y / 2.0);
     ui.painter().galley(pos, g, Color32::WHITE);
+}
+
+/// New Book: asks for the title and the theme, then starts an empty book in Assembly.
+fn open_new_book(app: &mut DesignApp) {
+    super::assembly::load_themes(app);
+    let theme = app.ui.standard.assembly.theme.clone();
+    app.ui.standard.library.new_book = Some((String::new(), theme));
+}
+
+/// The New Book dialog, while open.
+pub fn new_book_dialog(app: &mut DesignApp, ctx: &egui::Context) {
+    let Some((mut title, mut theme)) = app.ui.standard.library.new_book.clone() else { return };
+    let themes: Vec<(String, String, String)> = app.ui.standard.assembly.theme_list().to_vec();
+    let mut done = None;
+    egui::Window::new(tr(app, "New Book")).collapsible(false).resizable(false).anchor(Align2::CENTER_CENTER, vec2(0.0, -40.0)).show(ctx, |ui| {
+        ui.set_width(420.0);
+        ui.label(tr(app, "Title"));
+        let r = ui.add(egui::TextEdit::singleline(&mut title).desired_width(f32::INFINITY).hint_text(tr(app, "Untitled Book")));
+        if !r.has_focus() && title.is_empty() && !ui.memory(|m| m.focused().is_some()) {
+            r.request_focus();
+        }
+        ui.add_space(8.0);
+        ui.label(tr(app, "Publication theme"));
+        let shown = themes.iter().find(|t| t.0 == theme).map_or_else(|| theme.clone(), |t| t.1.clone());
+        egui::ComboBox::from_id_salt("new_book_theme").selected_text(shown).width(380.0).show_ui(ui, |ui| {
+            for (id, name, desc) in &themes {
+                ui.selectable_value(&mut theme, id.clone(), name.as_str()).on_hover_text(desc);
+            }
+        });
+        ui.add_space(4.0);
+        ui.label(RichText::new(tr(app, "Page size, layout and composition options are set in Assembly. You can change the theme there too.")).size(12.0).color(skin::WEAK));
+        ui.add_space(10.0);
+        ui.horizontal(|ui| {
+            let go = ui.button(tr(app, "Create Book")).clicked() || (r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
+            if go {
+                done = Some(true);
+            }
+            if ui.button(tr(app, "Cancel")).clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                done = Some(false);
+            }
+        });
+    });
+    match done {
+        Some(true) => {
+            app.ui.standard.library.new_book = None;
+            if let Err(e) = app.run("assembly.newBook", json!({"title": title, "theme": theme})) {
+                app.status(&e);
+            }
+        }
+        Some(false) => app.ui.standard.library.new_book = None,
+        None => app.ui.standard.library.new_book = Some((title, theme)),
+    }
 }

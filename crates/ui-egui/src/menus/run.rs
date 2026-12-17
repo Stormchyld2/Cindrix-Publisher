@@ -305,6 +305,21 @@ fn run_ui_part1(app: &mut DesignApp, id: &str, p: &Value) -> Option<Result<Value
             let a = &app.ui.standard.assembly;
             Ok(json!({"chapters": a.structure.entries.len(), "assembled": a.assembled.is_some(), "error": a.error}))
         }
+        "assembly.newBook" => {
+            let title = p.get("title").and_then(Value::as_str).unwrap_or("").trim().to_string();
+            let theme = p.get("theme").and_then(Value::as_str).map(String::from);
+            crate::standard::assembly::load_themes(app);
+            if let Some(t) = theme.as_ref().filter(|t| !app.ui.standard.assembly.theme_list().iter().any(|x| &x.0 == *t)) {
+                return Some(Err(format!("theme `{t}` is not installed")));
+            }
+            let a = &mut app.ui.standard.assembly;
+            let keep = a.theme.clone();
+            a.reset();
+            a.title = if title.is_empty() { "Untitled Book".into() } else { title };
+            a.theme = theme.unwrap_or(keep);
+            app.ui.standard.workspace = crate::standard::Workspace::Assembly;
+            Ok(json!({"title": app.ui.standard.assembly.title, "theme": app.ui.standard.assembly.theme}))
+        }
         "assembly.importPaths" => {
             let paths: Vec<String> = p.get("paths").and_then(Value::as_array).map(|a| a.iter().filter_map(|f| f.as_str().map(String::from)).collect()).unwrap_or_default();
             crate::standard::assembly::import_command(app, paths)

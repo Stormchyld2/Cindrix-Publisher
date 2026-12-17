@@ -72,6 +72,15 @@ impl DesignApp {
     /// as the panel's Open… does, rather than being read as a document (#2727); anything else opens
     /// as a new document ([`Self::open_document`]).
     pub(crate) fn open_path(&mut self, path: &str) -> Result<Value, String> {
+        // Standard Mode: a Word, Markdown, text or RTF file is a manuscript, not a publication. It is imported into
+        // the book being built rather than rejected as an invalid document.
+        if self.ui.standard.mode && is_manuscript_path(path) {
+            let name = std::path::Path::new(path).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            let said = format!("{name} is a manuscript, not a publication. It was imported into Assembly.");
+            let imported = self.run("assembly.importPaths", json!({"paths": [path]}));
+            self.status(&said);
+            return imported;
+        }
         if !designcraft_engine::cmd::book::is_book_file(path) {
             return self.open_document(path.to_string());
         }
@@ -1982,4 +1991,10 @@ mod book_open_tests {
         assert!(app.session.journal.iter().any(|(c, p)| c == "object.pdfPage" && p["page"] == 2));
         let _ = std::fs::remove_dir_all(&dir);
     }
+}
+
+/// A file the author writes the book in (Word, Markdown, text, RTF), as opposed to a Cindrix publication.
+pub(crate) fn is_manuscript_path(path: &str) -> bool {
+    let ext = std::path::Path::new(path).extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase);
+    ext.as_deref().is_some_and(|e| matches!(e, "docx" | "md" | "markdown" | "txt" | "rtf"))
 }

@@ -52,6 +52,8 @@ pub struct Library {
     /// The collection being viewed (`None`: the whole library).
     pub collection: Option<String>,
     pub new_collection: Option<String>,
+    /// The New Book dialog while open: the title and the theme id typed so far.
+    pub new_book: Option<(String, String)>,
 }
 
 impl std::fmt::Debug for Library {
@@ -70,7 +72,7 @@ fn secs(t: SystemTime) -> u64 {
 
 impl Default for Library {
     fn default() -> Self {
-        Self { saved: Saved::default(), entries: Vec::new(), snapshot: Vec::new(), loaded: false, search: String::new(), grid: true, collection: None, new_collection: None }
+        Self { saved: Saved::default(), entries: Vec::new(), snapshot: Vec::new(), loaded: false, search: String::new(), grid: true, collection: None, new_collection: None, new_book: None }
     }
 }
 

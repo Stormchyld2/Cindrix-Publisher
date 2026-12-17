@@ -524,6 +524,12 @@ fn open_filters(purpose: &str) -> &'static [OpenFilter] {
             OpenFilter { name: "Word documents", extensions: &["docx"] },
             OpenFilter { name: "Markdown", extensions: &["md", "markdown"] },
         ],
+        // The Dashboard's Open Book: publications first. A manuscript picked here is imported into Assembly.
+        "publication" => &[
+            OpenFilter { name: "Publications (DesignCraft, Book, IDML)", extensions: &["designcraft", "dcbook", "idml"] },
+            OpenFilter { name: "Manuscripts to import (Word, Markdown, text, RTF)", extensions: &["docx", "md", "markdown", "txt", "rtf"] },
+            OpenFilter { name: "All files", extensions: &[ALL_FILES] },
+        ],
         "swatches" => &[OpenFilter { name: "Swatch Exchange (ASE)", extensions: &["ase"] }],
         "script" => &[OpenFilter { name: "Script", extensions: &["dcscript", "txt", "json"] }],
         "shortcuts" => &[OpenFilter { name: "Shortcut set (JSON, InDesign text)", extensions: &["json", "txt"] }],

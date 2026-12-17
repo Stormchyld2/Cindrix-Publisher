@@ -16,6 +16,7 @@ pub const UI_COMMANDS: &[(&str, &str, Option<&str>, &str)] = &[
     ("app.standardMode", "Standard Mode", None, "{} — the author layout over the same document and history; the default on a new installation, and the mode last used is remembered"),
     ("app.workspace", "Show Workspace", None, "{name: dashboard | assembly | design | publishing} — Standard Mode's workspace; Standard Mode turns on if it was off"),
     ("app.assemblySet", "Set Up Assembly", None, "{files?: [manuscript paths], section?: 0 front | 1 main | 2 back, title?, theme?, assemble?: bool} — fills Standard Mode's Assembly workspace (the same state its buttons edit); `assemble` runs Assemble Book"),
+    ("assembly.newBook", "New Book", None, "{title?, theme?} — starts an empty book in Assembly with the title and the publication theme (what the New Book dialog's Create does)"),
     ("assembly.importPaths", "Import Manuscript", None, "{paths: [file or folder paths]} — reads Word, Markdown, text and RTF manuscripts (a folder: every manuscript in it, in natural order), recognises their chapters and adds them to the book's structure; what Import Manuscript, Import Folder and a drop do"),
     ("assembly.structure", "Book Structure", None, "{} → {entries: [{index, title, section, source, words, tables, selected}], leftOut: [title], sources: [{name, kind, whole, warnings}]}"),
     ("assembly.select", "Select Chapter", None, "{index} — selects the chapter in Book Structure and shows it in the preview"),

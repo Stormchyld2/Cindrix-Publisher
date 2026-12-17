@@ -115,7 +115,7 @@ fn tr(app: &DesignApp, s: &str) -> String {
     crate::i18n::tr(&app.ui.language, s).to_string()
 }
 
-fn load_themes(app: &mut DesignApp) {
+pub(crate) fn load_themes(app: &mut DesignApp) {
     if !app.ui.standard.assembly.themes.is_empty() {
         return;
     }
@@ -123,6 +123,13 @@ fn load_themes(app: &mut DesignApp) {
 }
 
 /// Reads the publication themes the engine finds (built in, and every folder in the PublicationThemes folder).
+impl AssemblyState {
+    /// The themes found, as (id, name, description).
+    pub fn theme_list(&self) -> &[(String, String, String)] {
+        &self.themes
+    }
+}
+
 pub(crate) fn refresh_themes(app: &mut DesignApp) {
     if let Ok(v) = app.run("publication.themes", json!({})) {
         app.ui.standard.assembly.themes = v["themes"]
