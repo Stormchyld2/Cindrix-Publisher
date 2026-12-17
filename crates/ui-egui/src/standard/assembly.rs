@@ -60,6 +60,8 @@ pub struct AssemblyState {
     pub preview_cache: Option<(String, Value)>,
     /// What Validate found, and which book (by page count) it was run against.
     pub findings: Option<Vec<Finding>>,
+    /// Validate just ran: the next frame scrolls its card into view.
+    pub show_findings: bool,
     /// The open book's chapters against their manuscript files (see `publication.manuscript`).
     revision: Option<Vec<Rev>>,
     revision_note: Option<String>,
@@ -98,6 +100,7 @@ impl Default for AssemblyState {
             pages_view: false,
             preview_cache: None,
             findings: None,
+            show_findings: false,
             revision: None,
             revision_note: None,
             confirm_replace: None,
@@ -209,6 +212,7 @@ fn go_to_selected(app: &mut DesignApp) {
 /// automation interface does what the buttons do.
 pub(crate) fn import_command(app: &mut DesignApp, paths: Vec<String>) -> Result<Value, String> {
     app.ui.standard.workspace = super::Workspace::Assembly;
+    app.ui.standard.mode = true;
     structure::import_paths(app, &paths)
 }
 
@@ -575,11 +579,12 @@ fn validate_book(app: &mut DesignApp) {
     out.push(Finding { level: Level::NotChecked, text: tr(app, "Cross-references: no check exists yet") });
     out.push(Finding { level: Level::NotChecked, text: tr(app, "Margins and overlaps: no check exists yet") });
     app.ui.standard.assembly.findings = Some(out);
+    app.ui.standard.assembly.show_findings = true;
 }
 
 fn validation(app: &mut DesignApp, ui: &mut Ui) {
     let Some(f) = app.ui.standard.assembly.findings.clone() else { return };
-    skin::panel_frame().show(ui, |ui| {
+    let card = skin::panel_frame().show(ui, |ui| {
         ui.set_width(ui.available_width());
         let count = |l: Level| f.iter().filter(|x| x.level == l).count();
         ui.label(RichText::new(tr(app, "Validation")).size(17.0).strong().color(Color32::WHITE));
@@ -594,6 +599,9 @@ fn validation(app: &mut DesignApp, ui: &mut Ui) {
             }
         }
     });
+    if std::mem::take(&mut app.ui.standard.assembly.show_findings) {
+        card.response.scroll_to_me(Some(egui::Align::TOP));
+    }
     ui.add_space(8.0);
 }
 

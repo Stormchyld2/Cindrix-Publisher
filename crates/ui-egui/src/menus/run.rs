@@ -318,6 +318,7 @@ fn run_ui_part1(app: &mut DesignApp, id: &str, p: &Value) -> Option<Result<Value
             a.title = if title.is_empty() { "Untitled Book".into() } else { title };
             a.theme = theme.unwrap_or(keep);
             app.ui.standard.workspace = crate::standard::Workspace::Assembly;
+            app.ui.standard.mode = true;
             Ok(json!({"title": app.ui.standard.assembly.title, "theme": app.ui.standard.assembly.theme}))
         }
         "assembly.importPaths" => {
