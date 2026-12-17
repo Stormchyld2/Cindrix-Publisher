@@ -941,6 +941,7 @@ impl<'r> Importer<'r> {
             xref_formats: std::mem::take(&mut self.xref_formats),
             index: None,
             manuscript: None,
+            book: None,
             created: self.created.unwrap_or_else(designcraft_doc::vars::now),
             modified: self.modified.unwrap_or(0),
             next_id: self.next_id,

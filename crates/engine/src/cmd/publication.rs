@@ -208,6 +208,21 @@ fn starter_themes(s: &mut Session, p: &Value) -> Result<Value> {
     Ok(json!({"folder": dir.to_string_lossy(), "installed": installed, "kept": kept}))
 }
 
+/// `publication.book`: reads the book record the application keeps in the document, or replaces it.
+fn book_record(s: &mut Session, p: &Value) -> Result<Value> {
+    if let Some(v) = p.get("set") {
+        let v = if v.is_null() { None } else { Some(v.clone()) };
+        s.edit(|d, _| {
+            if d.book != v {
+                d.book = v;
+            }
+            Ok(())
+        })?;
+    }
+    let book = s.doc()?.doc.book.clone();
+    Ok(json!({"book": book}))
+}
+
 fn theme_folder(s: &mut Session, p: &Value) -> Result<Value> {
     let _ = s;
     const ID: &str = "publication.theme.folder";
@@ -253,6 +268,15 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             "{themesDir?, force?} → {folder, installed: [id], kept: [id]} writes the starter themes (Modern TTRPG, Fantasy TTRPG, Science fiction, Post-apocalyptic, Modern nonfiction, Blank / custom) into the themes folder as ordinary theme folders, once; a folder that exists is never changed, and a starter you delete stays deleted unless `force` is true",
             always,
             starter_themes
+        ),
+        cmd!(
+            "publication.book",
+            "Publication Book Record",
+            ["File", "Publication"],
+            None,
+            "{set?: object | null} → {book} reads (or replaces) the record of how the book was arranged in Assembly: sources, chapters and their order, theme and settings. It is saved with the document",
+            has_doc,
+            book_record
         ),
         cmd!(
             "publication.theme.folder",
@@ -398,7 +422,7 @@ fn themes(s: &mut Session, p: &Value) -> Result<Value> {
     let list: Vec<Value> = find_all(themes_dir(p).as_deref())
         .into_iter()
         .map(|(f, problems)| {
-            let mut v = json!({"id": f.id, "name": f.theme.name, "description": f.theme.description, "source": if f.folder.is_some() { "folder" } else { "builtIn" }});
+            let mut v = json!({"id": f.id, "name": f.theme.name, "description": f.theme.description, "version": f.theme.version, "source": if f.folder.is_some() { "folder" } else { "builtIn" }});
             if let Some(path) = &f.folder {
                 v["path"] = json!(path.to_string_lossy());
             }

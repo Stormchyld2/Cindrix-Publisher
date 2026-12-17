@@ -187,6 +187,7 @@ impl Document {
             xref_formats: crate::xref::default_formats(),
             index: None,
             manuscript: None,
+            book: None,
             created: crate::vars::now(),
             modified: 0,
             next_id: 0,

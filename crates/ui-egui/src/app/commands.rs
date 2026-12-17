@@ -91,7 +91,12 @@ impl DesignApp {
                         fonts.iter().any(|f| f["inStylesOnly"] != true && (f["missing"] == true || f["styleMissing"] == true))
                     }) =>
                 {
-                    self.ui.dialog = Some(dialogs::Dialog::new("findFont", json!({"_fonts": fonts, "onOpen": true})));
+                    if self.ui.standard.mode {
+                        // Standard Mode does not stop a publication's opening on an Expert dialog; fallback fonts are used.
+                        self.status("Some fonts this publication names are not installed here; similar fonts are used until they are.".to_string());
+                    } else {
+                        self.ui.dialog = Some(dialogs::Dialog::new("findFont", json!({"_fonts": fonts, "onOpen": true})));
+                    }
                 }
                 Err(e) => self.status(e.to_string()),
                 _ => {}

@@ -123,6 +123,7 @@ fn same_document(old: &Document, new: &Document) -> bool {
         xref_formats,
         index,
         manuscript,
+        book,
         created,
         modified,
         next_id,
@@ -167,6 +168,7 @@ fn same_document(old: &Document, new: &Document) -> bool {
         && old.xref_formats == *xref_formats
         && old.index == *index
         && old.manuscript == *manuscript
+        && old.book == *book
         && old.created == *created
         && old.modified == *modified
         && old.next_id == *next_id

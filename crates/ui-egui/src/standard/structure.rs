@@ -6,6 +6,7 @@
 //! order on screen is the order of the book.
 
 use egui::{Align2, Color32, FontId, Rect, RichText, Sense, Stroke, Ui, vec2};
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use super::skin;
@@ -13,7 +14,7 @@ use crate::DesignApp;
 
 pub const SECTIONS: [&str; 3] = ["Front Matter", "Main Chapters", "Back Matter"];
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct SegInfo {
     pub title: String,
     pub number: Option<u64>,
@@ -21,7 +22,7 @@ pub struct SegInfo {
     pub words: u64,
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Source {
     pub path: String,
     pub name: String,
@@ -35,7 +36,7 @@ pub struct Source {
     pub roles: Vec<usize>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Entry {
     pub src: usize,
     /// The recognised chapter of the file (`None`: the file as one chapter).

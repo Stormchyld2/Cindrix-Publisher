@@ -14,7 +14,8 @@ pub(crate) mod nav;
 pub(crate) mod properties;
 pub(crate) mod publishing;
 pub(crate) mod skin;
-pub(crate) mod structure;
+pub(crate) mod book_record;
+mod structure;
 pub(crate) mod tray;
 
 use egui::Ui;
@@ -91,6 +92,7 @@ pub(crate) fn tr(app: &DesignApp, text: &str) -> String {
 pub(crate) fn show(app: &mut DesignApp, ui: &mut Ui) {
     chrome::standard_title_bar(app, ui);
     skin::apply(ui);
+    book_record::track(app);
     let workspace = app.ui.standard.workspace;
     nav::show(app, ui, workspace == Workspace::Design);
     // Ctrl+T (Cmd+T on macOS) is Free Transform here, as in the creative tools Standard Mode follows. Expert Mode

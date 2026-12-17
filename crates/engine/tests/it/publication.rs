@@ -551,3 +551,20 @@ fn the_starter_themes_install_once_as_folders_and_each_one_assembles_a_book() {
         assert!(r["pages"].as_u64().unwrap() >= 1, "{id}: {r}");
     }
 }
+
+#[test]
+fn the_book_record_is_saved_with_the_publication_and_returns_after_a_reopen() {
+    let dir = scratch("record");
+    let file = chapter(&dir, "m.md", "One", "REC", 6);
+    let mut s = Session::new();
+    s.execute("publication.assemble", &json!({"files": [file], "theme": "classic-book"})).unwrap();
+    let empty = s.execute("publication.book", &json!({})).unwrap();
+    assert!(empty["book"].is_null(), "no record until the application sets one: {empty}");
+    let record = json!({"title": "Kept", "entries": [{"title": "One"}], "left_out": []});
+    s.execute("publication.book", &json!({"set": record.clone()})).unwrap();
+    let saved = dir.join("kept.designcraft");
+    s.execute("file.saveAs", &json!({"path": saved.to_string_lossy()})).unwrap();
+    let mut again = Session::new();
+    again.execute("file.open", &json!({"path": saved.to_string_lossy()})).unwrap();
+    assert_eq!(again.execute("publication.book", &json!({})).unwrap()["book"], record);
+}

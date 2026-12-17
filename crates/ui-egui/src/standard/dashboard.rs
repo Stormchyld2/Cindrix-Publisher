@@ -37,6 +37,19 @@ pub fn show(app: &mut DesignApp, ui: &mut Ui) {
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             ui.add_space(46.0);
             let pad = 46.0;
+            if app.ui.standard.library.focus {
+                // Open Library: the whole page is the library, with a way back to the start cards.
+                ui.horizontal(|ui| {
+                    ui.add_space(pad - 8.0);
+                    if ui.button(tr(app, "←  Back to Dashboard")).clicked() {
+                        app.ui.standard.library.focus = false;
+                    }
+                });
+                ui.add_space(18.0);
+                library_panel(app, ui, pad);
+                ui.add_space(24.0);
+                return;
+            }
             ui.horizontal(|ui| {
                 ui.add_space(pad - 8.0);
                 ui.vertical(|ui| {
@@ -84,7 +97,10 @@ fn start_cards(app: &mut DesignApp, ui: &mut Ui, pad: f32) {
                             app.status(&e);
                         }
                     }
-                    _ => app.ui.standard.library.collection = None,
+                    _ => {
+                        app.ui.standard.library.collection = None;
+                        app.ui.standard.library.focus = true;
+                    }
                 }
             }
         }

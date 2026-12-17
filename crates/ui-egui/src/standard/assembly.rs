@@ -54,6 +54,11 @@ pub struct AssemblyState {
     pub error: Option<String>,
     pub warnings: Vec<String>,
     themes: Vec<(String, String, String)>,
+    theme_versions: Vec<(String, String)>,
+    /// The book record last written to the document (or read from it), to write only on change.
+    pub record_cache: Option<String>,
+    /// The document the book record belongs to (see `book_record::track`).
+    pub doc_key: Option<String>,
     pub spread: bool,
     /// The centre shows the composed pages (when the book is assembled) rather than the manuscript text.
     pub pages_view: bool,
@@ -96,6 +101,9 @@ impl Default for AssemblyState {
             error: None,
             warnings: Vec::new(),
             themes: Vec::new(),
+            theme_versions: Vec::new(),
+            record_cache: None,
+            doc_key: None,
             spread: true,
             pages_view: false,
             preview_cache: None,
@@ -109,6 +117,10 @@ impl Default for AssemblyState {
 }
 
 impl AssemblyState {
+    pub fn theme_version(&self, id: &str) -> String {
+        self.theme_versions.iter().find(|t| t.0 == id).map(|t| t.1.clone()).unwrap_or_default()
+    }
+
     pub fn reset(&mut self) {
         *self = Self::default();
     }
@@ -137,6 +149,7 @@ pub(crate) fn refresh_themes(app: &mut DesignApp) {
     // The starter themes are written once as ordinary folders, so they can be edited or deleted like any other.
     let _ = app.run("publication.theme.starters", json!({}));
     if let Ok(v) = app.run("publication.themes", json!({})) {
+        app.ui.standard.assembly.theme_versions = v["themes"].as_array().map(|a| a.iter().map(|t| (t["id"].as_str().unwrap_or("").to_string(), t["version"].as_str().unwrap_or("").to_string())).collect()).unwrap_or_default();
         app.ui.standard.assembly.themes = v["themes"]
             .as_array()
             .map(|a| a.iter().map(|t| (t["id"].as_str().unwrap_or("").to_string(), t["name"].as_str().unwrap_or("").to_string(), t["description"].as_str().unwrap_or("").to_string())).collect())
@@ -146,6 +159,12 @@ pub(crate) fn refresh_themes(app: &mut DesignApp) {
 
 pub(crate) fn assemble_now(app: &mut DesignApp) {
     assemble(app);
+}
+
+/// After the Book Structure was rebuilt from a saved book: themes and each chapter's page.
+pub(crate) fn after_restore(app: &mut DesignApp) {
+    load_themes(app);
+    refresh_chapter_pages(app);
 }
 
 fn assemble(app: &mut DesignApp) {
@@ -175,6 +194,7 @@ fn assemble(app: &mut DesignApp) {
     }
     match app.run("publication.assemble", p) {
         Ok(r) => {
+            let key = super::book_record::key_of(app);
             let st = &mut app.ui.standard.assembly;
             st.assembled = Some((r["pages"].as_u64().unwrap_or(0) as usize, a.theme.clone()));
             st.warnings = r["warnings"].as_array().map(|w| w.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default();
@@ -182,6 +202,8 @@ fn assemble(app: &mut DesignApp) {
             st.findings = None;
             st.revision = None;
             st.pages_view = true;
+            st.record_cache = None;
+            st.doc_key = key;
             refresh_chapter_pages(app);
             go_to_selected(app);
         }

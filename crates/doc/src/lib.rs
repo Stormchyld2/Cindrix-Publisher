@@ -1079,6 +1079,11 @@ pub struct Document {
     /// it was assembled, so a revised manuscript can be brought in without overwriting manual work.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub manuscript: Option<manuscript::Manuscript>,
+    /// What the author arranged in Standard Mode's Assembly: manuscript sources, recognised chapters and their order,
+    /// front and back matter, the chosen theme and its version, and the publication settings. Opaque to the engine
+    /// (the application writes and reads it) so a saved book reopens with its Book Structure and settings intact.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub book: Option<serde_json::Value>,
     /// Creation / last save time (Unix seconds, UTC).
     #[serde(default)]
     pub created: i64,
