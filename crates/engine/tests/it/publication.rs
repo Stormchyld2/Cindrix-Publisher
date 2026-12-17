@@ -568,3 +568,15 @@ fn the_book_record_is_saved_with_the_publication_and_returns_after_a_reopen() {
     again.execute("file.open", &json!({"path": saved.to_string_lossy()})).unwrap();
     assert_eq!(again.execute("publication.book", &json!({})).unwrap()["book"], record);
 }
+
+#[test]
+fn code_text_never_leaves_a_missing_font_for_preflight_to_block_publishing() {
+    let dir = scratch("code");
+    let path = dir.join("c.md");
+    std::fs::write(&path, "# Code\n\nUse `grid.snap()` and see:\n\n```\nlet x = 1;\n```\n\nMore text follows here.\n").unwrap();
+    let mut s = Session::new();
+    s.execute("publication.assemble", &json!({"files": [path.to_string_lossy()], "theme": "classic-book"})).unwrap();
+    let fonts = s.execute("font.list", &json!({})).unwrap();
+    let missing: Vec<&Value> = fonts.as_array().unwrap().iter().filter(|f| f["missing"] == true).collect();
+    assert!(missing.is_empty(), "a font this book names is missing: {missing:?}");
+}

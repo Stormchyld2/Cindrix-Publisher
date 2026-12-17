@@ -103,9 +103,11 @@ fn prepare(app: &mut DesignApp) {
 
 fn publish(app: &mut DesignApp) {
     let p = app.ui.standard.publish.clone();
+    let book_title = app.ui.standard.assembly.title.trim().to_string();
     let Some(st) = app.session.active() else { return };
     let base = st.path.clone().map(std::path::PathBuf::from);
-    let title = st.title();
+    // The book's own title names the PDF, not the file it happens to be saved as.
+    let title = if book_title.is_empty() { st.title() } else { book_title };
     let dir = base.as_ref().and_then(|b| b.parent().map(std::path::Path::to_path_buf)).unwrap_or_else(std::env::temp_dir);
     let stem: String = title.chars().map(|c| if c.is_alphanumeric() || c == ' ' || c == '-' || c == '_' { c } else { '-' }).collect();
     let out = dir.join(format!("{} - {}.pdf", stem.trim(), if p.print { "print" } else { "digital" }));

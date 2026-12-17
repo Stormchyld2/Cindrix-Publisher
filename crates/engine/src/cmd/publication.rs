@@ -712,6 +712,9 @@ fn assemble(s: &mut Session, p: &Value) -> Result<Value> {
         }
         expected_len = now;
     }
+    // Code and Word's default faces arrive by name. Where this computer lacks one, the bundled family of the same kind
+    // stands in, so Preflight has no font to block publishing.
+    warnings.extend(bundle_fallback_fonts(s)?);
     let spanned = set_tables(s, story, &theme.page, on("tableSpan"), on("tableContinue"))?;
     let paginated = run(s, "text.repaginate", json!({"story": story}))?;
     if paginated.get("overset").and_then(Value::as_bool) == Some(true) {
@@ -726,6 +729,31 @@ fn assemble(s: &mut Session, p: &Value) -> Result<Value> {
     record_manuscript(s, &files, &starts, story, &theme, on("tableSpan"), on("tableContinue"));
     let pages = s.doc()?.doc.spreads.iter().map(|sp| sp.pages.len()).sum::<usize>();
     Ok(json!({"title": title, "theme": want, "pages": pages, "chapters": files.len(), "story": story, "tablesSpanned": spanned, "warnings": warnings}))
+}
+
+/// Replaces a missing well-known office or typewriter face (Times New Roman, Calibri, Courier New and their kin) with the
+/// bundled family of the same kind, so Preflight has no font to block publishing and the pages look the same wherever
+/// the book is opened. Any other missing font is the author's choice: it is left alone and Preflight names it.
+fn bundle_fallback_fonts(s: &mut Session) -> Result<Vec<String>> {
+    const KINDS: [(&str, &[&str]); 3] = [
+        ("JetBrains Mono", &["Courier New", "Courier", "Consolas", "Lucida Console"]),
+        ("Source Serif 4", &["Times New Roman", "Times", "Cambria", "Georgia", "Garamond", "Book Antiqua", "Palatino Linotype"]),
+        ("Source Sans 3", &["Calibri", "Arial", "Helvetica", "Verdana", "Segoe UI", "Tahoma", "Trebuchet MS"]),
+    ];
+    let listed = run(s, "font.list", json!({}))?;
+    let mut notes: Vec<String> = Vec::new();
+    let mut done: Vec<String> = Vec::new();
+    for f in listed.as_array().map(Vec::as_slice).unwrap_or_default() {
+        let family = f.get("family").and_then(Value::as_str).unwrap_or_default();
+        if f.get("missing").and_then(Value::as_bool) != Some(true) || done.iter().any(|d| d == family) {
+            continue;
+        }
+        let Some((to, _)) = KINDS.iter().find(|(_, names)| names.contains(&family)) else { continue };
+        run(s, "font.replace", json!({"family": family, "toFamily": to}))?;
+        done.push(family.to_string());
+        notes.push(format!("{family} is not installed here; its text uses the bundled {to}."));
+    }
+    Ok(notes)
 }
 
 /// A table whose columns can't hold their longest words in one column of text is set across the columns, the way a
