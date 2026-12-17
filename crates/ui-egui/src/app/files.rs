@@ -21,6 +21,11 @@ impl DesignApp {
         let _ = self.ask_folder("Choose a folder of manuscripts", file_dialogs::Bound::App, move |app, path| app.run("assembly.importPaths", json!({"paths": [path]})));
     }
 
+    /// Standard Mode's Add theme folder: copies the chosen folder into the themes folder and selects the theme.
+    pub(crate) fn pick_theme_folder(&mut self) {
+        let _ = self.ask_folder("Choose a theme folder", file_dialogs::Bound::App, move |app, path| app.run("assembly.installTheme", json!({"path": path})));
+    }
+
     /// Design's Add images: copies the chosen images into the design-asset library folder of category `category`.
     #[track_caller]
     pub(crate) fn pick_assets(&mut self, category: usize) {

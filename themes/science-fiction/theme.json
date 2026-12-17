@@ -1,0 +1,107 @@
+{
+  "format": "cindrix-theme/1",
+  "name": "Science fiction",
+  "version": "1.0",
+  "author": "Cindrix",
+  "description": "A technical two-column layout: sans text, monospaced headings, a pale grid page and a cool accent rule.",
+  "page": {
+    "width": 612,
+    "height": 792,
+    "facing": true,
+    "columns": 2,
+    "gutter": 16,
+    "bleed": 9,
+    "margins": {
+      "top": 54,
+      "bottom": 58,
+      "inside": 50,
+      "outside": 45
+    }
+  },
+  "styles": [
+    {
+      "name": "Body",
+      "para": {
+        "spaceAfter": 5,
+        "firstLineIndent": 0,
+        "align": "left"
+      },
+      "chars": {
+        "fontFamily": "Source Sans 3",
+        "fontStyle": "Regular",
+        "size": 9.5,
+        "leading": {
+          "kind": "points",
+          "value": 12.5
+        }
+      }
+    },
+    {
+      "name": "Chapter Title",
+      "para": {
+        "spaceBefore": 0,
+        "spaceAfter": 12
+      },
+      "chars": {
+        "fontFamily": "JetBrains Mono",
+        "fontStyle": "Regular",
+        "size": 22,
+        "leading": {
+          "kind": "points",
+          "value": 26.0
+        }
+      }
+    },
+    {
+      "name": "Section Head",
+      "para": {
+        "spaceBefore": 10,
+        "spaceAfter": 4
+      },
+      "chars": {
+        "fontFamily": "JetBrains Mono",
+        "fontStyle": "Regular",
+        "size": 12,
+        "leading": {
+          "kind": "points",
+          "value": 14.4
+        }
+      }
+    },
+    {
+      "name": "Subsection Head",
+      "para": {
+        "spaceBefore": 8,
+        "spaceAfter": 3
+      },
+      "chars": {
+        "fontFamily": "JetBrains Mono",
+        "fontStyle": "Regular",
+        "size": 10,
+        "leading": {
+          "kind": "points",
+          "value": 12.5
+        }
+      }
+    }
+  ],
+  "styleMap": {
+    "Normal": "Body",
+    "Heading 1": "Chapter Title",
+    "Heading 2": "Section Head",
+    "Heading 3": "Subsection Head"
+  },
+  "chapterOpener": {
+    "style": "Chapter Title",
+    "start": "nextPage"
+  },
+  "header": {
+    "text": "{title}",
+    "style": "Running Head"
+  },
+  "footer": {
+    "text": "{page}",
+    "style": "Folio"
+  },
+  "background": "background.png"
+}

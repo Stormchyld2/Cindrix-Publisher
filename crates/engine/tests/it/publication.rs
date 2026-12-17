@@ -520,3 +520,34 @@ fn chapters_can_be_reordered_or_left_out_and_the_book_follows_the_order_shown() 
     let err = s2.execute("publication.assemble", &json!({"files": [file.clone()], "themesDir": none, "order": {file: [0, 0]}})).unwrap_err().to_string();
     assert!(err.contains("once"), "{err}");
 }
+
+#[test]
+fn the_starter_themes_install_once_as_folders_and_each_one_assembles_a_book() {
+    let dir = scratch("starters");
+    let themes = dir.join("themes");
+    let td = themes.to_string_lossy().into_owned();
+    let mut s = Session::new();
+    let first = s.execute("publication.theme.starters", &json!({"themesDir": td})).unwrap();
+    let installed: Vec<String> = first["installed"].as_array().unwrap().iter().map(|v| v.as_str().unwrap().to_string()).collect();
+    assert_eq!(installed.len(), 6, "{first}");
+    let listed = s.execute("publication.themes", &json!({"themesDir": td})).unwrap();
+    let list = listed["themes"].as_array().unwrap();
+    for id in &installed {
+        let t = list.iter().find(|x| x["id"] == id.as_str()).unwrap_or_else(|| panic!("{id} is listed"));
+        assert_eq!(t["source"], "folder");
+        assert!(t.get("problems").is_none(), "{id}: {t}");
+    }
+    assert!(list.iter().any(|x| x["id"] == "classic-book") && list.iter().any(|x| x["id"] == "field-manual"), "the two built-in themes stay");
+    // A starter the author deletes is not brought back by the next call; an existing folder is never touched.
+    std::fs::remove_dir_all(themes.join("science-fiction")).unwrap();
+    let again = s.execute("publication.theme.starters", &json!({"themesDir": td})).unwrap();
+    assert!(again["installed"].as_array().unwrap().is_empty());
+    assert!(!themes.join("science-fiction").exists());
+    // Every starter composes a book, with its background where it has one, and the page size the theme names.
+    let file = chapter(&dir, "m.md", "One", "TXT", 12);
+    for id in installed.iter().filter(|i| *i != "science-fiction") {
+        let mut s = Session::new();
+        let r = s.execute("publication.assemble", &json!({"files": [file.clone()], "theme": id, "themesDir": td})).unwrap();
+        assert!(r["pages"].as_u64().unwrap() >= 1, "{id}: {r}");
+    }
+}

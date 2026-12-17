@@ -305,6 +305,39 @@ fn run_ui_part1(app: &mut DesignApp, id: &str, p: &Value) -> Option<Result<Value
             let a = &app.ui.standard.assembly;
             Ok(json!({"chapters": a.structure.entries.len(), "assembled": a.assembled.is_some(), "error": a.error}))
         }
+        "assembly.refreshThemes" => {
+            crate::standard::assembly::refresh_themes(app);
+            Ok(json!({"themes": app.ui.standard.assembly.theme_list().len()}))
+        }
+        "assembly.installTheme" => match p.get("path").and_then(Value::as_str) {
+            None => {
+                app.pick_theme_folder();
+                Ok(Value::Null)
+            }
+            Some(path) => {
+                let r = match app.run("publication.theme.import", json!({"path": path})) {
+                    Ok(r) => r,
+                    Err(e) => return Some(Err(e)),
+                };
+                crate::standard::assembly::refresh_themes(app);
+                if let Some(id) = r["id"].as_str() {
+                    app.ui.standard.assembly.theme = id.to_string();
+                    app.ui.standard.assembly.assembled = None;
+                }
+                app.status(&format!("{} installed.", r["name"].as_str().unwrap_or("Theme")));
+                Ok(r)
+            }
+        },
+        "assembly.openThemesFolder" => {
+            let r = match app.run("publication.theme.folder", json!({})) {
+                Ok(r) => r,
+                Err(e) => return Some(Err(e)),
+            };
+            if let Some(f) = r["folder"].as_str() {
+                app.ui.pending_urls.push(format!("file:///{}", f.replace('\\', "/").trim_start_matches('/')));
+            }
+            Ok(r)
+        }
         "assembly.newBook" => {
             let title = p.get("title").and_then(Value::as_str).unwrap_or("").trim().to_string();
             let theme = p.get("theme").and_then(Value::as_str).map(String::from);

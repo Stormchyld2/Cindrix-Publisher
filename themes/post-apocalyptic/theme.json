@@ -1,0 +1,107 @@
+{
+  "format": "cindrix-theme/1",
+  "name": "Post-apocalyptic",
+  "version": "1.0",
+  "author": "Cindrix",
+  "description": "A rugged two-column field-manual look: monospaced headings, a dust-toned page, short pages for pocket-size books.",
+  "page": {
+    "width": 432,
+    "height": 648,
+    "facing": true,
+    "columns": 2,
+    "gutter": 14,
+    "bleed": 9,
+    "margins": {
+      "top": 48,
+      "bottom": 52,
+      "inside": 46,
+      "outside": 40
+    }
+  },
+  "styles": [
+    {
+      "name": "Body",
+      "para": {
+        "spaceAfter": 5,
+        "firstLineIndent": 0,
+        "align": "left"
+      },
+      "chars": {
+        "fontFamily": "Source Sans 3",
+        "fontStyle": "Regular",
+        "size": 9.5,
+        "leading": {
+          "kind": "points",
+          "value": 12.3
+        }
+      }
+    },
+    {
+      "name": "Chapter Title",
+      "para": {
+        "spaceBefore": 0,
+        "spaceAfter": 12
+      },
+      "chars": {
+        "fontFamily": "JetBrains Mono",
+        "fontStyle": "Regular",
+        "size": 20,
+        "leading": {
+          "kind": "points",
+          "value": 23.6
+        }
+      }
+    },
+    {
+      "name": "Section Head",
+      "para": {
+        "spaceBefore": 10,
+        "spaceAfter": 4
+      },
+      "chars": {
+        "fontFamily": "JetBrains Mono",
+        "fontStyle": "Regular",
+        "size": 11.5,
+        "leading": {
+          "kind": "points",
+          "value": 13.8
+        }
+      }
+    },
+    {
+      "name": "Subsection Head",
+      "para": {
+        "spaceBefore": 8,
+        "spaceAfter": 3
+      },
+      "chars": {
+        "fontFamily": "JetBrains Mono",
+        "fontStyle": "Regular",
+        "size": 10,
+        "leading": {
+          "kind": "points",
+          "value": 12.5
+        }
+      }
+    }
+  ],
+  "styleMap": {
+    "Normal": "Body",
+    "Heading 1": "Chapter Title",
+    "Heading 2": "Section Head",
+    "Heading 3": "Subsection Head"
+  },
+  "chapterOpener": {
+    "style": "Chapter Title",
+    "start": "nextPage"
+  },
+  "header": {
+    "text": "{title}",
+    "style": "Running Head"
+  },
+  "footer": {
+    "text": "{page}",
+    "style": "Folio"
+  },
+  "background": "background.png"
+}

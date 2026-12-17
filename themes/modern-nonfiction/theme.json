@@ -1,0 +1,106 @@
+{
+  "format": "cindrix-theme/1",
+  "name": "Modern nonfiction",
+  "version": "1.0",
+  "author": "Cindrix",
+  "description": "A single-column trade book: serif text with a first-line indent, sans headings, chapters on a right-hand page.",
+  "page": {
+    "width": 432,
+    "height": 648,
+    "facing": true,
+    "columns": 1,
+    "gutter": 14,
+    "bleed": 9,
+    "margins": {
+      "top": 60,
+      "bottom": 66,
+      "inside": 63,
+      "outside": 49
+    }
+  },
+  "styles": [
+    {
+      "name": "Body",
+      "para": {
+        "spaceAfter": 0,
+        "firstLineIndent": 14,
+        "align": "leftJustified"
+      },
+      "chars": {
+        "fontFamily": "Source Serif 4",
+        "fontStyle": "Regular",
+        "size": 10.5,
+        "leading": {
+          "kind": "points",
+          "value": 15
+        }
+      }
+    },
+    {
+      "name": "Chapter Title",
+      "para": {
+        "spaceBefore": 90,
+        "spaceAfter": 24
+      },
+      "chars": {
+        "fontFamily": "Source Sans 3",
+        "fontStyle": "Semibold",
+        "size": 24,
+        "leading": {
+          "kind": "points",
+          "value": 28.3
+        }
+      }
+    },
+    {
+      "name": "Section Head",
+      "para": {
+        "spaceBefore": 10,
+        "spaceAfter": 4
+      },
+      "chars": {
+        "fontFamily": "Source Sans 3",
+        "fontStyle": "Semibold",
+        "size": 13,
+        "leading": {
+          "kind": "points",
+          "value": 15.6
+        }
+      }
+    },
+    {
+      "name": "Subsection Head",
+      "para": {
+        "spaceBefore": 8,
+        "spaceAfter": 3
+      },
+      "chars": {
+        "fontFamily": "Source Sans 3",
+        "fontStyle": "Semibold",
+        "size": 11,
+        "leading": {
+          "kind": "points",
+          "value": 13.8
+        }
+      }
+    }
+  ],
+  "styleMap": {
+    "Normal": "Body",
+    "Heading 1": "Chapter Title",
+    "Heading 2": "Section Head",
+    "Heading 3": "Subsection Head"
+  },
+  "chapterOpener": {
+    "style": "Chapter Title",
+    "start": "nextOddPage"
+  },
+  "header": {
+    "text": "{title}",
+    "style": "Running Head"
+  },
+  "footer": {
+    "text": "{page}",
+    "style": "Folio"
+  }
+}

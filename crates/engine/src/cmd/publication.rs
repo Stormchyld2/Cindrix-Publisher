@@ -159,6 +159,63 @@ const FIELD_MANUAL: &str = r#"{
   "chapterOpener": {"style": "Chapter Title", "start": "nextPage"}
 }"#;
 
+
+/// The starter themes shipped as folders in the repository's `themes/`: (id, theme.json, README, optional background).
+const STARTERS: &[(&str, &str, &str, Option<&[u8]>)] = &[
+    ("modern-ttrpg", include_str!("../../../../themes/modern-ttrpg/theme.json"), include_str!("../../../../themes/modern-ttrpg/README.txt"), None),
+    ("fantasy-ttrpg", include_str!("../../../../themes/fantasy-ttrpg/theme.json"), include_str!("../../../../themes/fantasy-ttrpg/README.txt"), Some(include_bytes!("../../../../themes/fantasy-ttrpg/background.png"))),
+    ("science-fiction", include_str!("../../../../themes/science-fiction/theme.json"), include_str!("../../../../themes/science-fiction/README.txt"), Some(include_bytes!("../../../../themes/science-fiction/background.png"))),
+    ("post-apocalyptic", include_str!("../../../../themes/post-apocalyptic/theme.json"), include_str!("../../../../themes/post-apocalyptic/README.txt"), Some(include_bytes!("../../../../themes/post-apocalyptic/background.png"))),
+    ("modern-nonfiction", include_str!("../../../../themes/modern-nonfiction/theme.json"), include_str!("../../../../themes/modern-nonfiction/README.txt"), None),
+    ("blank-custom", include_str!("../../../../themes/blank-custom/theme.json"), include_str!("../../../../themes/blank-custom/README.txt"), None),
+];
+
+/// Marks a themes folder whose starter themes were installed once; a starter the author then deletes stays deleted.
+const STARTERS_MARK: &str = ".starter-themes-installed";
+
+/// Writes the starter themes as ordinary theme folders into `dir`. A folder that exists is never touched.
+fn install_starters(dir: &Path, force: bool) -> std::result::Result<(Vec<String>, Vec<String>), String> {
+    let mark = dir.join(STARTERS_MARK);
+    if !force && crate::io::exists(&mark) {
+        return Ok((Vec::new(), STARTERS.iter().map(|s| s.0.to_string()).collect()));
+    }
+    crate::io::create_dir_all(dir)?;
+    let (mut installed, mut kept) = (Vec::new(), Vec::new());
+    for (id, json, readme, bg) in STARTERS {
+        let dest = dir.join(id);
+        if crate::io::exists(&dest) {
+            kept.push((*id).to_string());
+            continue;
+        }
+        crate::io::create_dir_all(&dest)?;
+        crate::io::write_file(dest.join("theme.json"), json.as_bytes())?;
+        crate::io::write_file(dest.join("README.txt"), readme.as_bytes())?;
+        if let Some(bytes) = bg {
+            crate::io::write_file(dest.join("background.png"), bytes)?;
+        }
+        installed.push((*id).to_string());
+    }
+    crate::io::write_file(mark, b"Starter themes were installed here once. Delete this file to install any that are missing again.\n")?;
+    Ok((installed, kept))
+}
+
+fn starter_themes(s: &mut Session, p: &Value) -> Result<Value> {
+    let _ = s;
+    const ID: &str = "publication.theme.starters";
+    let dir = themes_dir(p).ok_or_else(|| bad(ID, "no themes folder is available here"))?;
+    let force = p.get("force").and_then(Value::as_bool).unwrap_or(false);
+    let (installed, kept) = install_starters(&dir, force).map_err(|e| bad(ID, e))?;
+    Ok(json!({"folder": dir.to_string_lossy(), "installed": installed, "kept": kept}))
+}
+
+fn theme_folder(s: &mut Session, p: &Value) -> Result<Value> {
+    let _ = s;
+    const ID: &str = "publication.theme.folder";
+    let dir = themes_dir(p).ok_or_else(|| bad(ID, "no themes folder is available here"))?;
+    crate::io::create_dir_all(&dir).map_err(|e| bad(ID, e))?;
+    Ok(json!({"folder": dir.to_string_lossy()}))
+}
+
 const BUILT_IN: &[(&str, &str)] = &[("classic-book", CLASSIC_BOOK), ("field-manual", FIELD_MANUAL)];
 
 /// A theme and where it came from (its folder, for the assets it names).
@@ -187,6 +244,24 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             "{path (a theme folder holding theme.json), themesDir?} → {id, name} copies the folder into the user's themes folder; a theme that fails validation is refused and nothing is copied",
             always,
             import_theme
+        ),
+        cmd!(
+            "publication.theme.starters",
+            "Install Starter Themes",
+            ["File", "Publication"],
+            None,
+            "{themesDir?, force?} → {folder, installed: [id], kept: [id]} writes the starter themes (Modern TTRPG, Fantasy TTRPG, Science fiction, Post-apocalyptic, Modern nonfiction, Blank / custom) into the themes folder as ordinary theme folders, once; a folder that exists is never changed, and a starter you delete stays deleted unless `force` is true",
+            always,
+            starter_themes
+        ),
+        cmd!(
+            "publication.theme.folder",
+            "Publication Themes Folder",
+            ["File", "Publication"],
+            None,
+            "{themesDir?} → {folder} the folder publication themes are installed in (created if it is missing): copy a theme folder into it and refresh the list",
+            always,
+            theme_folder
         ),
         cmd!(
             "publication.theme.duplicate",

@@ -1,0 +1,98 @@
+{
+  "format": "cindrix-theme/1",
+  "name": "Blank / custom",
+  "version": "1.0",
+  "author": "Cindrix",
+  "description": "A plain single-column page with one set of styles and no running heads. Copy this folder, rename it and edit theme.json to make your own theme.",
+  "page": {
+    "width": 612,
+    "height": 792,
+    "facing": false,
+    "columns": 1,
+    "gutter": 14,
+    "bleed": 9,
+    "margins": {
+      "top": 72,
+      "bottom": 72,
+      "inside": 72,
+      "outside": 72
+    }
+  },
+  "styles": [
+    {
+      "name": "Body",
+      "para": {
+        "spaceAfter": 8,
+        "firstLineIndent": 0,
+        "align": "left"
+      },
+      "chars": {
+        "fontFamily": "Source Serif 4",
+        "fontStyle": "Regular",
+        "size": 11,
+        "leading": {
+          "kind": "points",
+          "value": 15
+        }
+      }
+    },
+    {
+      "name": "Chapter Title",
+      "para": {
+        "spaceBefore": 0,
+        "spaceAfter": 14
+      },
+      "chars": {
+        "fontFamily": "Source Sans 3",
+        "fontStyle": "Regular",
+        "size": 24,
+        "leading": {
+          "kind": "points",
+          "value": 28.3
+        }
+      }
+    },
+    {
+      "name": "Section Head",
+      "para": {
+        "spaceBefore": 10,
+        "spaceAfter": 4
+      },
+      "chars": {
+        "fontFamily": "Source Sans 3",
+        "fontStyle": "Regular",
+        "size": 14,
+        "leading": {
+          "kind": "points",
+          "value": 16.8
+        }
+      }
+    },
+    {
+      "name": "Subsection Head",
+      "para": {
+        "spaceBefore": 8,
+        "spaceAfter": 3
+      },
+      "chars": {
+        "fontFamily": "Source Sans 3",
+        "fontStyle": "Regular",
+        "size": 12,
+        "leading": {
+          "kind": "points",
+          "value": 15.0
+        }
+      }
+    }
+  ],
+  "styleMap": {
+    "Normal": "Body",
+    "Heading 1": "Chapter Title",
+    "Heading 2": "Section Head",
+    "Heading 3": "Subsection Head"
+  },
+  "chapterOpener": {
+    "style": "Chapter Title",
+    "start": "anywhere"
+  }
+}

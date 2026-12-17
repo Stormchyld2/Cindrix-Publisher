@@ -291,6 +291,9 @@ const NOT_SEARCHED: &[&str] = &[
     "assembly.restore",
     "assembly.setSection",
     "assembly.readAs",
+    // Opens a folder dialog or the file manager.
+    "assembly.installTheme",
+    "assembly.openThemesFolder",
     // The workspace to switch to or delete.
     "window.workspace",
     "window.deleteWorkspace",

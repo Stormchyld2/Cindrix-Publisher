@@ -575,7 +575,8 @@ pub fn manuscript_preview(app: &mut DesignApp, ui: &mut Ui) {
     let Some(e) = sel else {
         let r = ui.available_rect_before_wrap();
         let msg = if app.ui.standard.assembly.structure.is_empty() { "Import a manuscript (Word or Markdown), review its chapters, choose a theme and click Assemble Book.\nThe pages appear here." } else { "Select a chapter in Book Structure to preview its text." };
-        ui.painter().text(r.center(), Align2::CENTER_CENTER, tr(app, msg), FontId::proportional(16.0), skin::WEAK);
+        let galley = ui.painter().layout(tr(app, msg), FontId::proportional(16.0), skin::WEAK, (r.width() - 48.0).max(120.0));
+        ui.painter().galley(r.center() - galley.size() / 2.0, galley, skin::WEAK);
         return;
     };
     let (path, seg, title, warnings) = {

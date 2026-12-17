@@ -134,6 +134,8 @@ impl AssemblyState {
 }
 
 pub(crate) fn refresh_themes(app: &mut DesignApp) {
+    // The starter themes are written once as ordinary folders, so they can be edited or deleted like any other.
+    let _ = app.run("publication.theme.starters", json!({}));
     if let Ok(v) = app.run("publication.themes", json!({})) {
         app.ui.standard.assembly.themes = v["themes"]
             .as_array()
@@ -605,6 +607,22 @@ fn validation(app: &mut DesignApp, ui: &mut Ui) {
     ui.add_space(8.0);
 }
 
+/// Theme management in Standard Mode: reread the list, add a theme folder, open the themes folder.
+fn theme_tools(app: &mut DesignApp, ui: &mut Ui) {
+    ui.horizontal_wrapped(|ui| {
+        if ui.small_button(tr(app, "Refresh")).on_hover_text(tr(app, "Look for theme folders again")).clicked() {
+            let _ = app.run("assembly.refreshThemes", json!({}));
+        }
+        if ui.small_button(tr(app, "Add theme folder…")).on_hover_text(tr(app, "Choose a folder that holds a theme.json; it is copied into your themes folder")).clicked() {
+            let _ = app.run("assembly.installTheme", json!({}));
+        }
+        if ui.small_button(tr(app, "Themes folder")).on_hover_text(tr(app, "Show the folder where themes live. A theme dropped in there appears after Refresh; no restart or rebuild")).clicked() {
+            let _ = app.run("assembly.openThemesFolder", json!({}));
+        }
+    });
+    ui.label(RichText::new(format!("{} {}", app.ui.standard.assembly.theme_list().len(), tr(app, "themes installed"))).size(11.5).color(skin::WEAK));
+}
+
 fn field(ui: &mut Ui, label: &str) {
     ui.label(RichText::new(label).size(13.0).color(skin::TEXT));
 }
@@ -635,6 +653,8 @@ fn settings(app: &mut DesignApp, ui: &mut Ui) {
                     }
                 }
             });
+            ui.add_space(4.0);
+            theme_tools(app, ui);
             ui.add_space(6.0);
             ui.horizontal(|ui| {
                 let w = (ui.available_width() - 10.0) / 2.0;

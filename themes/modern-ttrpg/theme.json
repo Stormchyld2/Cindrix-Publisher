@@ -1,0 +1,106 @@
+{
+  "format": "cindrix-theme/1",
+  "name": "Modern TTRPG",
+  "version": "1.0",
+  "author": "Cindrix",
+  "description": "A two-column rulebook for contemporary games: clean sans headings, compact serif text, chapters on a new page.",
+  "page": {
+    "width": 612,
+    "height": 792,
+    "facing": true,
+    "columns": 2,
+    "gutter": 18,
+    "bleed": 9,
+    "margins": {
+      "top": 54,
+      "bottom": 58,
+      "inside": 50,
+      "outside": 45
+    }
+  },
+  "styles": [
+    {
+      "name": "Body",
+      "para": {
+        "spaceAfter": 5,
+        "firstLineIndent": 0,
+        "align": "leftJustified"
+      },
+      "chars": {
+        "fontFamily": "Source Serif 4",
+        "fontStyle": "Regular",
+        "size": 9.5,
+        "leading": {
+          "kind": "points",
+          "value": 12.5
+        }
+      }
+    },
+    {
+      "name": "Chapter Title",
+      "para": {
+        "spaceBefore": 0,
+        "spaceAfter": 12
+      },
+      "chars": {
+        "fontFamily": "Source Sans 3",
+        "fontStyle": "Semibold",
+        "size": 26,
+        "leading": {
+          "kind": "points",
+          "value": 30.7
+        }
+      }
+    },
+    {
+      "name": "Section Head",
+      "para": {
+        "spaceBefore": 10,
+        "spaceAfter": 4
+      },
+      "chars": {
+        "fontFamily": "Source Sans 3",
+        "fontStyle": "Semibold",
+        "size": 13,
+        "leading": {
+          "kind": "points",
+          "value": 15.6
+        }
+      }
+    },
+    {
+      "name": "Subsection Head",
+      "para": {
+        "spaceBefore": 8,
+        "spaceAfter": 3
+      },
+      "chars": {
+        "fontFamily": "Source Sans 3",
+        "fontStyle": "Semibold",
+        "size": 10.5,
+        "leading": {
+          "kind": "points",
+          "value": 13.1
+        }
+      }
+    }
+  ],
+  "styleMap": {
+    "Normal": "Body",
+    "Heading 1": "Chapter Title",
+    "Heading 2": "Section Head",
+    "Heading 3": "Subsection Head"
+  },
+  "chapterOpener": {
+    "style": "Chapter Title",
+    "start": "nextPage"
+  },
+  "header": {
+    "text": "{title}",
+    "style": "Running Head"
+  },
+  "footer": {
+    "text": "{page}",
+    "style": "Folio"
+  }
+}

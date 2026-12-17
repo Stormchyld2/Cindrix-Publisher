@@ -1,0 +1,107 @@
+{
+  "format": "cindrix-theme/1",
+  "name": "Fantasy TTRPG",
+  "version": "1.0",
+  "author": "Cindrix",
+  "description": "A parchment-toned two-column book: serif display headings, justified text, chapters open on a right-hand page.",
+  "page": {
+    "width": 504,
+    "height": 720,
+    "facing": true,
+    "columns": 2,
+    "gutter": 16,
+    "bleed": 9,
+    "margins": {
+      "top": 54,
+      "bottom": 60,
+      "inside": 54,
+      "outside": 45
+    }
+  },
+  "styles": [
+    {
+      "name": "Body",
+      "para": {
+        "spaceAfter": 6,
+        "firstLineIndent": 0,
+        "align": "leftJustified"
+      },
+      "chars": {
+        "fontFamily": "Source Serif 4",
+        "fontStyle": "Regular",
+        "size": 10,
+        "leading": {
+          "kind": "points",
+          "value": 13
+        }
+      }
+    },
+    {
+      "name": "Chapter Title",
+      "para": {
+        "spaceBefore": 24,
+        "spaceAfter": 16
+      },
+      "chars": {
+        "fontFamily": "Source Serif 4",
+        "fontStyle": "Bold",
+        "size": 30,
+        "leading": {
+          "kind": "points",
+          "value": 35.4
+        }
+      }
+    },
+    {
+      "name": "Section Head",
+      "para": {
+        "spaceBefore": 10,
+        "spaceAfter": 4
+      },
+      "chars": {
+        "fontFamily": "Source Serif 4",
+        "fontStyle": "Bold",
+        "size": 14,
+        "leading": {
+          "kind": "points",
+          "value": 16.8
+        }
+      }
+    },
+    {
+      "name": "Subsection Head",
+      "para": {
+        "spaceBefore": 8,
+        "spaceAfter": 3
+      },
+      "chars": {
+        "fontFamily": "Source Serif 4",
+        "fontStyle": "Bold",
+        "size": 11,
+        "leading": {
+          "kind": "points",
+          "value": 13.8
+        }
+      }
+    }
+  ],
+  "styleMap": {
+    "Normal": "Body",
+    "Heading 1": "Chapter Title",
+    "Heading 2": "Section Head",
+    "Heading 3": "Subsection Head"
+  },
+  "chapterOpener": {
+    "style": "Chapter Title",
+    "start": "nextOddPage"
+  },
+  "header": {
+    "text": "{title}",
+    "style": "Running Head"
+  },
+  "footer": {
+    "text": "{page}",
+    "style": "Folio"
+  },
+  "background": "background.png"
+}
