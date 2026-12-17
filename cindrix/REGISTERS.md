@@ -87,3 +87,35 @@ New code or assets added later must be listed here with origin and licence in th
 | Commercial fonts and artwork in publications | Not part of the application | Preflight font embedding restrictions (TH-09) protect them |
 
 No licence, attribution or `NOTICE` text was changed in this assignment.
+
+## 6. Windows GUI remediation register (directive 2026-12-16 23:11 ET)
+
+Evidence labels as in GOVERNANCE section 5. **R-L** = run here in the Linux headless GUI harness (real pointer clicks, typed text) on a debug
+build. Nothing below is Windows GUI acceptance: no Windows run, native file dialog or OS drag-and-drop was exercised.
+
+| ID | Finding | Resolution | Evidence | Status |
+|---|---|---|---|---|
+| DB-001 | New Book only reset Assembly | New Book dialog (title, theme) and command `assembly.newBook`; Create opens Assembly with the title and theme | R-L: click, typed title, Create | Fixed. Open: a book has no file until assembled and saved, and reopening does not rebuild the Book Structure from the file (Q) |
+| DB-002 | New Collection | Existing: name, persisted in `Library.json`. Added Collection submenu on each card | S for persistence and the menu; not click-tested | Partly verified |
+| DB-003 | Open Book rejected a Word file as an invalid document | Open Book has its own filter (publications, manuscripts, all). A manuscript opened in Standard Mode is imported into Assembly with a message | R-L: `.docx` through Open Book gave 21 recognised segments | Fixed |
+| DB-004 | Open Library | Not changed: the card only clears the collection filter | S | Open |
+| DB-005 | Library fields | Existing: title, cover, collection, status, pages, modified, reopen | S; restart persistence not run | Not verified |
+| AS-001 | Import | Import Manuscript (multi-select), Import Folder, drop handler; `.docx`, `.md`, `.markdown`, `.txt`, `.rtf` | R-L through `assembly.importPaths` (what dialog and drop call) | Native dialog and OS drop not exercised |
+| AS-002 | Remove entries | Remove sends the entry to Left out with Restore; files untouched | R-L: trash click | Fixed |
+| AS-003 | Reorder | Up/Down, drag, context menu; assembled order equals displayed order | R-L: Up click; PDF order of a swapped pair checked; engine test | Fixed. Drag not click-tested |
+| AS-004 | Chapter recognition | `publication.scan`: front matter, Chapter N, appendices and back matter; per-file complete or one chapter; reviewable | R: both master files give 1 front, 16 chapters, 4 back, 30 tables | Fixed |
+| AS-005 | Preview | Manuscript preview before assembly, composed pages after | R-L screenshots | Fixed |
+| AS-006 | Preview button | Switches to the selected chapter | S; not click-tested | Fixed (unverified click) |
+| AS-007 | Validate | Real checks; errors, warnings and not-checked kept apart; cross-references and margins listed as not checked | R-L: Validate click | Fixed |
+| AS-008 | 12-step workflow | Steps 1 to 9 shown in the GUI for `.md` and `.docx` (133 pages, 110 and 75 in other themes). Design and Publishing open on the assembled book | R-L screenshots | Not complete: PDF export by clicking Publish, save and reopen were not run in the GUI |
+| TR-1 | Collapsible trays | Assembly (3) and Publishing (2) use the tray component with a collapse chevron and a reopen rail | R-L: tray header click | Design's existing trays not click-tested |
+| MD-1 | No way back to Standard | Expert Mode title bar has a Standard Mode button | S; not screenshotted | Unverified |
+| BR-1 | DesignCraft and ArtCraft promo | Welcome text, community box, About promo, Discord and Help links, Quit text removed. Upstream licence text kept | R-L for the window title | Partly done: window and app icons, installer and portable branding still the old mark (PD-010) |
+| TH-1 | Only two themes | Six starter theme folders in `themes/`, installed once into the user's themes folder; Refresh, Add theme folder and Themes folder in Assembly | R: engine test; R-L: a folder added without a rebuild is listed | Fixed. Colour is not themeable (character fills must name a document swatch) |
+| GL-1 | Symbols printed as empty boxes | Assemble turns on fallback-font drawing | R: PDF re-render with no warning | Fixed. A font with the glyph must exist on the machine |
+| DS-1 | Design checks (image drag, Free Transform, fades, wrap, tables, thumbnails) | Not re-verified this round | not run | Open |
+
+Dependency: `zip` is now a normal dependency of `designcraft-textimport` (already a workspace dependency, licence listed). Upstream files touched
+so far: `crates/engine/src/cmd.rs`, `publication.rs`, `crates/ui-egui` Standard Mode and menu files, `chrome/start_screen.rs`, `about.rs`,
+`chrome/app_bar.rs`, `menus/tables.rs`, `menus/tree.rs`. Decision: the Help menu and start screen no longer link to the ArtCraft community
+(per the directive); the `help.discord` and related commands stay registered. Starter-theme backgrounds are generated for this project (original).
