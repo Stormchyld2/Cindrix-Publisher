@@ -7,15 +7,18 @@ use crate::Inbox;
 use crate::test_window;
 
 impl DesignApp {
-    /// Assembly's Add chapters: a dialog for several manuscripts (Word, Markdown, text, RTF); the chosen files join the
-    /// chapter list of the publication being assembled in `section` (0 front matter, 1 main chapters, 2 back matter).
+    /// Assembly's Import Manuscript: a dialog for several manuscripts (Word, Markdown, text, RTF). They are read, their
+    /// chapters recognised and added to the book's structure through `assembly.importPaths`.
     #[track_caller]
-    pub(crate) fn pick_manuscripts(&mut self, section: usize) {
+    pub(crate) fn pick_manuscripts(&mut self, _section: usize) {
         let dir = self.open_dialog_document_folder();
-        let _ = self.ask_open_many("place", file_dialogs::Bound::App, dir, move |app, paths| {
-            app.ui.standard.assembly.add_files(paths, section);
-            Ok(Value::Null)
-        });
+        let _ = self.ask_open_many("manuscript", file_dialogs::Bound::App, dir, move |app, paths| app.run("assembly.importPaths", json!({"paths": paths})));
+    }
+
+    /// Assembly's Import Folder: every manuscript file in the chosen folder.
+    #[track_caller]
+    pub(crate) fn pick_manuscript_folder(&mut self) {
+        let _ = self.ask_folder("Choose a folder of manuscripts", file_dialogs::Bound::App, move |app, path| app.run("assembly.importPaths", json!({"paths": [path]})));
     }
 
     /// Design's Add images: copies the chosen images into the design-asset library folder of category `category`.

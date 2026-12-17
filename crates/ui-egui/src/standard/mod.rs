@@ -14,6 +14,8 @@ pub(crate) mod nav;
 pub(crate) mod properties;
 pub(crate) mod publishing;
 pub(crate) mod skin;
+pub(crate) mod structure;
+pub(crate) mod tray;
 
 use egui::Ui;
 use serde::{Deserialize, Serialize};
@@ -43,6 +45,12 @@ pub struct StandardPanels {
     pub properties_open: bool,
     pub layers_open: bool,
     pub pages_open: bool,
+    /// Assembly's workflow, Book Structure and Publication Settings trays; Publishing's navigation and settings trays.
+    pub asm_steps_open: bool,
+    pub asm_structure_open: bool,
+    pub asm_settings_open: bool,
+    pub pub_nav_open: bool,
+    pub pub_settings_open: bool,
     /// 0 Assets, 1 Themes, 2 Styles.
     pub left_tab: u8,
     /// 0 Properties, 1 Adjustments, 2 Effects.
@@ -53,7 +61,7 @@ pub struct StandardPanels {
 
 impl Default for StandardPanels {
     fn default() -> Self {
-        Self { assets_open: true, properties_open: true, layers_open: true, pages_open: true, left_tab: 0, right_tab: 0, layers_tab: 0 }
+        Self { assets_open: true, properties_open: true, layers_open: true, pages_open: true, asm_steps_open: true, asm_structure_open: true, asm_settings_open: true, pub_nav_open: true, pub_settings_open: true, left_tab: 0, right_tab: 0, layers_tab: 0 }
     }
 }
 

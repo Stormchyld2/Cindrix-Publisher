@@ -237,7 +237,22 @@ impl DesignApp {
         // Sample the generation once for the whole batch: placing the first valid file must not
         // suppress later files that belong to the same captured batch.
         let current = self.input_generation();
-        let drops: Vec<_> = std::mem::take(&mut self.pending_drops).into_iter().filter(|d| d.generation == current).collect();
+        let mut drops: Vec<_> = std::mem::take(&mut self.pending_drops).into_iter().filter(|d| d.generation == current).collect();
+        // Standard Mode's Dashboard and Assembly take dropped manuscripts (Word, Markdown, text, RTF) and folders as
+        // chapters of the book being built; anything else (a publication, a picture) is opened or placed as before.
+        if self.ui.standard.mode && matches!(self.ui.standard.workspace, crate::standard::Workspace::Dashboard | crate::standard::Workspace::Assembly) {
+            let is_manuscript = |path: &str| {
+                let ext = std::path::Path::new(path).extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase);
+                ext.as_deref().is_none_or(|e| matches!(e, "docx" | "md" | "markdown" | "txt" | "rtf"))
+            };
+            let paths: Vec<String> = drops.iter().filter(|d| is_manuscript(&d.path)).map(|d| d.path.clone()).collect();
+            drops.retain(|d| !is_manuscript(&d.path));
+            if !paths.is_empty()
+                && let Err(e) = self.run("assembly.importPaths", serde_json::json!({"paths": paths}))
+            {
+                self.status(&e);
+            }
+        }
         // Dropped together, they go together: several images load the place cursor at once. Each
         // file keeps the pointer it was dropped at, or the system's from when it arrived. Separate
         // drops stay separate, so a single image still fills the frame it was dropped on.

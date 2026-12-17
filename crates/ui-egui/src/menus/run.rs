@@ -286,11 +286,13 @@ fn run_ui_part1(app: &mut DesignApp, id: &str, p: &Value) -> Option<Result<Value
             Ok(Value::Null)
         }
         "app.assemblySet" => {
-            let a = &mut app.ui.standard.assembly;
             if let Some(files) = p.get("files").and_then(Value::as_array) {
-                let section = p.get("section").and_then(Value::as_u64).unwrap_or(1).min(2) as usize;
-                a.add_files(files.iter().filter_map(|f| f.as_str().map(String::from)).collect(), section);
+                let paths: Vec<String> = files.iter().filter_map(|f| f.as_str().map(String::from)).collect();
+                if let Err(e) = crate::standard::assembly::import_command(app, paths) {
+                    return Some(Err(e));
+                }
             }
+            let a = &mut app.ui.standard.assembly;
             if let Some(t) = p.get("title").and_then(Value::as_str) {
                 a.title = t.to_string();
             }
@@ -301,8 +303,14 @@ fn run_ui_part1(app: &mut DesignApp, id: &str, p: &Value) -> Option<Result<Value
                 crate::standard::assembly::assemble_now(app);
             }
             let a = &app.ui.standard.assembly;
-            Ok(json!({"chapters": a.chapters.len(), "assembled": a.assembled.is_some(), "error": a.error}))
+            Ok(json!({"chapters": a.structure.entries.len(), "assembled": a.assembled.is_some(), "error": a.error}))
         }
+        "assembly.importPaths" => {
+            let paths: Vec<String> = p.get("paths").and_then(Value::as_array).map(|a| a.iter().filter_map(|f| f.as_str().map(String::from)).collect()).unwrap_or_default();
+            crate::standard::assembly::import_command(app, paths)
+        }
+        "assembly.structure" => Ok(crate::standard::assembly::structure_json(app)),
+        "assembly.select" | "assembly.move" | "assembly.remove" | "assembly.restore" | "assembly.setSection" | "assembly.readAs" | "assembly.validate" | "assembly.preview" => crate::standard::assembly::structure_command(app, id, p),
         "app.workspace" => {
             use crate::standard::Workspace;
             let name = p.get("name").and_then(Value::as_str).unwrap_or("dashboard");

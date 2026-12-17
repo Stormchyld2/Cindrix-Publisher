@@ -1,14 +1,15 @@
 //! The Assembly workspace (mockup `01-Assembly.png`): the five-step rail, Book Structure, Book Preview, Publication
 //! Settings, Automatic Composition and Assembly Progress. Assemble Book runs the engine's `publication.assemble`
-//! command, so the same assembly is available from the CLI and MCP.
+//! command, so the same assembly is available from the CLI and MCP. The three side trays collapse on their own.
 
 use egui::{Align, Align2, Color32, FontId, Layout, Rect, RichText, Sense, Stroke, Ui, vec2};
-use serde_json::json;
+use serde_json::{Value, json};
 
-use super::skin;
+use super::structure::{self, Structure};
+use super::tray::{self, Spec};
+use super::{StandardPanels, skin};
 use crate::DesignApp;
 
-pub const SECTIONS: [&str; 3] = ["Front Matter", "Main Chapters", "Back Matter"];
 const PAGE_SIZES: [(&str, f64, f64); 6] = [
     ("Theme default", 0.0, 0.0),
     ("8.5 × 11 in (Letter)", 612.0, 792.0),
@@ -19,10 +20,19 @@ const PAGE_SIZES: [(&str, f64, f64); 6] = [
 ];
 const LAYOUTS: [(&str, u64); 3] = [("Theme default", 0), ("Single column", 1), ("Two columns", 2)];
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Level {
+    Error,
+    Warning,
+    NotChecked,
+    Passed,
+}
+
+/// One result of Validate: what was found (or checked, or could not be checked).
 #[derive(Clone, Debug)]
-pub struct Chapter {
-    pub path: String,
-    pub section: usize,
+pub struct Finding {
+    pub level: Level,
+    pub text: String,
 }
 
 #[derive(Clone, Debug)]
@@ -31,8 +41,7 @@ pub struct AssemblyState {
     pub theme: String,
     pub page_size: usize,
     pub layout: usize,
-    pub chapters: Vec<Chapter>,
-    pub selected: Option<usize>,
+    pub structure: Structure,
     pub collapsed: [bool; 3],
     pub pagination: bool,
     pub tables: bool,
@@ -46,6 +55,11 @@ pub struct AssemblyState {
     pub warnings: Vec<String>,
     themes: Vec<(String, String, String)>,
     pub spread: bool,
+    /// The centre shows the composed pages (when the book is assembled) rather than the manuscript text.
+    pub pages_view: bool,
+    pub preview_cache: Option<(String, Value)>,
+    /// What Validate found, and which book (by page count) it was run against.
+    pub findings: Option<Vec<Finding>>,
     /// The open book's chapters against their manuscript files (see `publication.manuscript`).
     revision: Option<Vec<Rev>>,
     revision_note: Option<String>,
@@ -67,8 +81,7 @@ impl Default for AssemblyState {
             theme: "classic-book".into(),
             page_size: 0,
             layout: 0,
-            chapters: Vec::new(),
-            selected: None,
+            structure: Structure::default(),
             collapsed: [false; 3],
             pagination: true,
             tables: true,
@@ -82,6 +95,9 @@ impl Default for AssemblyState {
             warnings: Vec::new(),
             themes: Vec::new(),
             spread: true,
+            pages_view: false,
+            preview_cache: None,
+            findings: None,
             revision: None,
             revision_note: None,
             confirm_replace: None,
@@ -93,46 +109,21 @@ impl AssemblyState {
     pub fn reset(&mut self) {
         *self = Self::default();
     }
-
-    pub fn add_files(&mut self, paths: Vec<String>, section: usize) {
-        for p in paths {
-            if self.title.is_empty() && section == 1 && self.chapters.is_empty() {
-                self.title = std::path::Path::new(&p).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-            }
-            self.chapters.push(Chapter { path: p, section });
-        }
-        self.assembled = None;
-    }
-
-    /// The files in book order: front matter, main chapters, back matter, each in the order listed.
-    pub fn ordered(&self) -> Vec<String> {
-        (0..3).flat_map(|s| self.chapters.iter().filter(move |c| c.section == s).map(|c| c.path.clone())).collect()
-    }
-
-    fn move_selected(&mut self, down: bool) {
-        let Some(i) = self.selected else { return };
-        let sec = self.chapters[i].section;
-        let sibling = if down { (i + 1..self.chapters.len()).find(|&j| self.chapters[j].section == sec) } else { (0..i).rev().find(|&j| self.chapters[j].section == sec) };
-        if let Some(j) = sibling {
-            self.chapters.swap(i, j);
-            self.selected = Some(j);
-            self.assembled = None;
-        }
-    }
 }
 
 fn tr(app: &DesignApp, s: &str) -> String {
     crate::i18n::tr(&app.ui.language, s).to_string()
 }
 
-fn name_of(path: &str) -> String {
-    std::path::Path::new(path).file_stem().map_or_else(|| path.to_string(), |n| n.to_string_lossy().into_owned())
-}
-
 fn load_themes(app: &mut DesignApp) {
     if !app.ui.standard.assembly.themes.is_empty() {
         return;
     }
+    refresh_themes(app);
+}
+
+/// Reads the publication themes the engine finds (built in, and every folder in the PublicationThemes folder).
+pub(crate) fn refresh_themes(app: &mut DesignApp) {
     if let Ok(v) = app.run("publication.themes", json!({})) {
         app.ui.standard.assembly.themes = v["themes"]
             .as_array()
@@ -147,11 +138,18 @@ pub(crate) fn assemble_now(app: &mut DesignApp) {
 
 fn assemble(app: &mut DesignApp) {
     let a = app.ui.standard.assembly.clone();
-    if a.chapters.is_empty() {
-        app.ui.standard.assembly.error = Some(tr(app, "Add at least one manuscript file to the book first."));
+    if a.structure.entries.is_empty() {
+        app.ui.standard.assembly.error = Some(tr(app, "Import a manuscript first: there are no chapters in the book."));
         return;
     }
-    let mut p = json!({"files": a.ordered(), "theme": a.theme, "toc": a.toc && a.pagination, "tableSpan": a.tables, "tableContinue": a.tables_cont, "chapterOpeners": a.openers, "runningLines": a.headers, "themeStyles": a.styles});
+    let (files, order) = match a.structure.plan() {
+        Ok(p) => p,
+        Err(e) => {
+            app.ui.standard.assembly.error = Some(e);
+            return;
+        }
+    };
+    let mut p = json!({"files": files, "order": order, "theme": a.theme, "toc": a.toc && a.pagination, "tableSpan": a.tables, "tableContinue": a.tables_cont, "chapterOpeners": a.openers, "runningLines": a.headers, "themeStyles": a.styles});
     if !a.title.trim().is_empty() {
         p["title"] = json!(a.title.trim());
     }
@@ -169,23 +167,170 @@ fn assemble(app: &mut DesignApp) {
             st.assembled = Some((r["pages"].as_u64().unwrap_or(0) as usize, a.theme.clone()));
             st.warnings = r["warnings"].as_array().map(|w| w.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default();
             st.error = None;
+            st.findings = None;
+            st.revision = None;
+            st.pages_view = true;
+            refresh_chapter_pages(app);
+            go_to_selected(app);
         }
         Err(e) => app.ui.standard.assembly.error = Some(e),
     }
 }
 
+/// Where each chapter of the assembled book starts, for jumping to it from the structure.
+fn refresh_chapter_pages(app: &mut DesignApp) {
+    let titles: Vec<String> = {
+        let st = &app.ui.standard.assembly.structure;
+        st.entries.iter().map(|e| st.title(e)).collect()
+    };
+    let found = app.run("publication.chapterPages", json!({"titles": titles})).ok();
+    let pages: Vec<Option<usize>> = found.as_ref().and_then(|f| f["chapters"].as_array()).map(|a| a.iter().map(|c| c["page"].as_u64().map(|p| p as usize)).collect()).unwrap_or_default();
+    // Stored in book order of the entries as listed.
+    app.ui.standard.assembly.structure.pages = pages;
+}
+
+/// Shows the selected chapter's first page in the composed book.
+fn go_to_selected(app: &mut DesignApp) {
+    let st = &app.ui.standard.assembly.structure;
+    let page = st.selected.and_then(|i| st.pages.get(i).copied().flatten());
+    if let Some(p) = page {
+        let _ = app.run("view.goToPage", json!({"page": p}));
+    }
+}
+
+/// The Import Manuscript button, the folder button and a dropped file all run this command, so the CLI-style
+/// automation interface does what the buttons do.
+pub(crate) fn import_command(app: &mut DesignApp, paths: Vec<String>) -> Result<Value, String> {
+    app.ui.standard.workspace = super::Workspace::Assembly;
+    structure::import_paths(app, &paths)
+}
+
+
+pub(crate) fn structure_json(app: &DesignApp) -> Value {
+    let st = &app.ui.standard.assembly.structure;
+    json!({
+        "entries": st.entries.iter().enumerate().map(|(i, e)| json!({"index": i, "title": st.title(e), "section": e.section, "source": st.sources[e.src].name, "meta": st.meta(e), "selected": st.selected == Some(i)})).collect::<Vec<_>>(),
+        "leftOut": st.left_out.iter().map(|e| st.title(e)).collect::<Vec<_>>(),
+        "sources": st.sources.iter().map(|s| json!({"name": s.name, "kind": s.kind, "whole": s.whole, "warnings": s.warnings})).collect::<Vec<_>>(),
+        "assembled": app.ui.standard.assembly.assembled.is_some(),
+    })
+}
+
+pub(crate) fn structure_command(app: &mut DesignApp, id: &str, p: &Value) -> Result<Value, String> {
+    let idx = |k: &str| p.get(k).and_then(Value::as_u64).map(|v| v as usize);
+    let a = &mut app.ui.standard.assembly;
+    let sel = idx("index").or(a.structure.selected);
+    match id {
+        "assembly.select" => {
+            let i = idx("index").filter(|i| *i < a.structure.entries.len()).ok_or("`index` is not a chapter of the book")?;
+            a.structure.selected = Some(i);
+            a.preview_cache = None;
+            if a.assembled.is_some() {
+                go_to_selected(app);
+            }
+        }
+        "assembly.move" => {
+            let i = sel.filter(|i| *i < a.structure.entries.len()).ok_or("select a chapter first")?;
+            a.structure.selected = Some(i);
+            match p.get("direction").and_then(Value::as_str) {
+                Some("up") => a.structure.move_by(false),
+                Some("down") => a.structure.move_by(true),
+                _ => {
+                    let section = idx("section").unwrap_or(a.structure.entries[i].section).min(2);
+                    a.structure.move_to(i, section, idx("position").unwrap_or(usize::MAX));
+                }
+            }
+            a.assembled = None;
+        }
+        "assembly.remove" => {
+            let i = sel.filter(|i| *i < a.structure.entries.len()).ok_or("select a chapter first")?;
+            a.structure.remove(i);
+            a.assembled = None;
+        }
+        "assembly.restore" => {
+            let i = idx("index").filter(|i| *i < a.structure.left_out.len()).ok_or("`index` is not a left-out chapter")?;
+            a.structure.restore(i);
+            a.assembled = None;
+        }
+        "assembly.setSection" => {
+            let i = sel.filter(|i| *i < a.structure.entries.len()).ok_or("select a chapter first")?;
+            a.structure.set_section(i, idx("section").ok_or("`section` is 0, 1 or 2")?.min(2));
+            a.assembled = None;
+        }
+        "assembly.readAs" => {
+            let src = match p.get("source") {
+                Some(Value::Number(n)) => n.as_u64().map(|v| v as usize),
+                Some(Value::String(s)) => a.structure.sources.iter().position(|x| &x.name == s),
+                _ => None,
+            }
+            .filter(|i| *i < a.structure.sources.len())
+            .ok_or("`source` names a file in the book")?;
+            a.structure.set_whole(src, p.get("whole").and_then(Value::as_bool).unwrap_or(true));
+            a.assembled = None;
+        }
+        "assembly.validate" => {
+            validate_book(app);
+            let f = app.ui.standard.assembly.findings.clone().unwrap_or_default();
+            let n = |l: Level| f.iter().filter(|x| x.level == l).count();
+            let name = |l: Level| match l {
+                Level::Error => "error",
+                Level::Warning => "warning",
+                Level::NotChecked => "notChecked",
+                Level::Passed => "passed",
+            };
+            return Ok(json!({"errors": n(Level::Error), "warnings": n(Level::Warning), "notChecked": n(Level::NotChecked), "passed": n(Level::Passed), "findings": f.iter().map(|x| json!({"level": name(x.level), "text": x.text})).collect::<Vec<_>>()}));
+        }
+        _ => preview_action(app),
+    }
+    Ok(structure_json(app))
+}
+
 pub fn show(app: &mut DesignApp, ui: &mut Ui) {
     load_themes(app);
     header(app, ui);
-    egui::Panel::left("cindrix_asm_steps").exact_size(212.0).resizable(false).frame(egui::Frame::NONE.fill(skin::BG).inner_margin(egui::Margin { left: 8, right: 4, top: 12, bottom: 8 })).show(ui, |ui| steps(app, ui));
-    egui::Panel::left("cindrix_asm_structure").default_size(318.0).size_range(240.0..=460.0).frame(egui::Frame::NONE.fill(skin::BG).inner_margin(egui::Margin { left: 4, right: 4, top: 12, bottom: 12 })).show(ui, |ui| structure(app, ui));
-    egui::Panel::right("cindrix_asm_right").default_size(382.0).size_range(300.0..=520.0).frame(egui::Frame::NONE.fill(skin::BG).inner_margin(egui::Margin { left: 4, right: 10, top: 12, bottom: 12 })).show(ui, |ui| {
+    let steps_spec = Spec {
+        id: "cindrix_asm_steps",
+        label: "Workflow",
+        glyph: "①",
+        right: false,
+        width: 212.0,
+        range: None,
+        margin: egui::Margin { left: 8, right: 4, top: 8, bottom: 8 },
+        open: |p: &StandardPanels| p.asm_steps_open,
+        set: |p: &mut StandardPanels, v| p.asm_steps_open = v,
+    };
+    tray::show(app, ui, &steps_spec, steps);
+    let structure_spec = Spec {
+        id: "cindrix_asm_structure",
+        label: "Book Structure",
+        glyph: "▤",
+        right: false,
+        width: 318.0,
+        range: Some((260.0, 460.0)),
+        margin: egui::Margin { left: 4, right: 4, top: 8, bottom: 12 },
+        open: |p: &StandardPanels| p.asm_structure_open,
+        set: |p: &mut StandardPanels, v| p.asm_structure_open = v,
+    };
+    tray::show(app, ui, &structure_spec, structure::tray);
+    let settings_spec = Spec {
+        id: "cindrix_asm_right",
+        label: "Publication Settings",
+        glyph: "⚙",
+        right: true,
+        width: 382.0,
+        range: Some((300.0, 520.0)),
+        margin: egui::Margin { left: 4, right: 10, top: 8, bottom: 12 },
+        open: |p: &StandardPanels| p.asm_settings_open,
+        set: |p: &mut StandardPanels, v| p.asm_settings_open = v,
+    };
+    tray::show(app, ui, &settings_spec, |app, ui| {
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             settings(app, ui);
             ui.add_space(8.0);
             revisions(app, ui);
             composition(app, ui);
             ui.add_space(8.0);
+            validation(app, ui);
             progress(app, ui);
         });
     });
@@ -201,7 +346,7 @@ fn header(app: &mut DesignApp, ui: &mut Ui) {
             ui.add_space(14.0);
             let (title, sub) = {
                 let a = &app.ui.standard.assembly;
-                let n = a.chapters.len();
+                let n = a.structure.entries.len();
                 let theme = a.themes.iter().find(|t| t.0 == a.theme).map(|t| t.1.clone()).unwrap_or_default();
                 (if a.title.trim().is_empty() { tr(app, "Untitled Publication") } else { a.title.clone() }, format!("{theme}  •  {n} {}  •  {}", tr(app, if n == 1 { "Chapter" } else { "Chapters" }), tr(app, if a.assembled.is_some() { "Assembled" } else { "Draft" })))
             };
@@ -214,17 +359,11 @@ fn header(app: &mut DesignApp, ui: &mut Ui) {
                 if skin::primary(ui, &format!("≋  {}", tr(app, "Assemble Book")), vec2(168.0, 42.0)).clicked() {
                     assemble(app);
                 }
-                if ui.add_sized([112.0, 42.0], egui::Button::new(RichText::new(format!("◉  {}", tr(app, "Preview"))).size(15.0))).clicked() {
-                    let _ = app.run("view.togglePreview", json!({}));
+                if ui.add_sized([112.0, 42.0], egui::Button::new(RichText::new(format!("◉  {}", tr(app, "Preview"))).size(15.0))).on_hover_text(tr(app, "Show the selected chapter: its pages when the book is assembled, its text before")).clicked() {
+                    preview_action(app);
                 }
-                if ui.add_sized([118.0, 42.0], egui::Button::new(RichText::new(format!("✓  {}", tr(app, "Validate"))).size(15.0))).clicked() {
-                    match app.run("preflight.run", json!({})) {
-                        Ok(r) => {
-                            let n = r["issues"].as_array().map_or(0, Vec::len);
-                            app.status(&if n == 0 { tr(app, "No problems found.") } else { format!("{n} {}", tr(app, "problems found. See Publishing.")) });
-                        }
-                        Err(e) => app.status(&e),
-                    }
+                if ui.add_sized([118.0, 42.0], egui::Button::new(RichText::new(format!("✓  {}", tr(app, "Validate"))).size(15.0))).on_hover_text(tr(app, "Check the manuscript, the structure and, once assembled, the pages")).clicked() {
+                    validate_book(app);
                 }
                 if ui.add_sized([100.0, 42.0], egui::Button::new(RichText::new(format!("▣  {}", tr(app, "Save"))).size(15.0))).clicked() {
                     let _ = app.run("app.save", json!({}));
@@ -234,12 +373,26 @@ fn header(app: &mut DesignApp, ui: &mut Ui) {
     });
 }
 
+/// The Preview button: the centre shows what the book will contain, from the selected chapter.
+fn preview_action(app: &mut DesignApp) {
+    let a = &mut app.ui.standard.assembly;
+    if a.structure.selected.is_none() && !a.structure.entries.is_empty() {
+        a.structure.selected = Some(0);
+    }
+    let assembled = a.assembled.is_some() && app.session.active().is_some();
+    app.ui.standard.assembly.pages_view = assembled;
+    if assembled {
+        go_to_selected(app);
+    }
+}
+
 fn steps(app: &mut DesignApp, ui: &mut Ui) {
     let a = &app.ui.standard.assembly;
     let have_doc = app.session.active().is_some();
+    let n = a.structure.entries.len();
     let defs: [(&str, &str, bool, bool); 5] = [
-        ("Manuscript", "Import your content", !a.chapters.is_empty(), a.chapters.is_empty()),
-        ("Structure", "Organize chapters", a.chapters.len() > 1 || a.selected.is_some(), !a.chapters.is_empty() && a.assembled.is_none()),
+        ("Manuscript", "Import your content", n > 0, n == 0),
+        ("Structure", "Organize chapters", n > 0, n > 0 && a.assembled.is_none()),
         ("Theme", "Choose a publication theme", a.assembled.is_some(), false),
         ("Assemble", "Compose and review", a.assembled.is_some(), false),
         ("Review", "Validate and refine", a.assembled.is_some() && have_doc, false),
@@ -267,116 +420,37 @@ fn steps(app: &mut DesignApp, ui: &mut Ui) {
     }
     match act {
         Some(0) => app.pick_manuscripts(1),
+        Some(1) => app.ui.standard.panels.asm_structure_open = true,
+        Some(2) => app.ui.standard.panels.asm_settings_open = true,
         Some(3) => assemble(app),
         Some(4) => {
-            let _ = app.run("preflight.run", json!({}));
-            app.ui.standard.workspace = super::Workspace::Publish;
+            validate_book(app);
         }
         _ => {}
     }
-}
-
-fn structure(app: &mut DesignApp, ui: &mut Ui) {
-    skin::panel_frame().inner_margin(egui::Margin::same(0)).show(ui, |ui| {
-        ui.set_min_height(ui.available_height());
-        ui.set_width(ui.available_width());
-        ui.horizontal(|ui| {
-            ui.add_space(12.0);
-            ui.label(RichText::new(tr(app, "Book Structure")).size(17.0).strong().color(Color32::WHITE));
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.add_space(8.0);
-                let sel_section = app.ui.standard.assembly.selected.map_or(1, |i| app.ui.standard.assembly.chapters[i].section);
-                if tool(ui, "🗑", &tr(app, "Remove from book (the file is not deleted)")).clicked() {
-                    let a = &mut app.ui.standard.assembly;
-                    if let Some(i) = a.selected.take() {
-                        a.chapters.remove(i);
-                        a.assembled = None;
-                    }
-                }
-                if tool(ui, "↓", &tr(app, "Move down")).clicked() {
-                    app.ui.standard.assembly.move_selected(true);
-                }
-                if tool(ui, "↑", &tr(app, "Move up")).clicked() {
-                    app.ui.standard.assembly.move_selected(false);
-                }
-                if tool(ui, "+", &tr(app, "Add manuscript files…")).clicked() {
-                    app.pick_manuscripts(sel_section);
-                }
-            });
-        });
-        ui.add_space(4.0);
-        ui.separator();
-        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-            for (s, section) in SECTIONS.iter().enumerate() {
-                let open = !app.ui.standard.assembly.collapsed[s];
-                let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 34.0), Sense::click());
-                ui.painter().text(r.left_center() + vec2(16.0, 0.0), Align2::LEFT_CENTER, if open { "⌄" } else { "›" }, FontId::proportional(15.0), skin::TEXT);
-                ui.painter().text(r.left_center() + vec2(40.0, 0.0), Align2::LEFT_CENTER, tr(app, section), FontId::proportional(if s == 1 { 16.0 } else { 15.0 }), Color32::WHITE);
-                if resp.clicked() {
-                    app.ui.standard.assembly.collapsed[s] = open;
-                }
-                if open {
-                    let idx: Vec<usize> = app.ui.standard.assembly.chapters.iter().enumerate().filter(|(_, c)| c.section == s).map(|(i, _)| i).collect();
-                    let generated = s == 0 && app.ui.standard.assembly.toc;
-                    if generated {
-                        row(ui, &tr(app, "Contents (generated)"), false, false);
-                    }
-                    for (n, i) in idx.iter().enumerate() {
-                        let name = format!("{}{}", if s == 1 { format!("{}. ", n + 1) } else { String::new() }, name_of(&app.ui.standard.assembly.chapters[*i].path));
-                        let selected = app.ui.standard.assembly.selected == Some(*i);
-                        if row(ui, &name, selected, true) {
-                            app.ui.standard.assembly.selected = Some(*i);
-                        }
-                    }
-                    if idx.is_empty() && !generated {
-                        ui.horizontal(|ui| {
-                            ui.add_space(40.0);
-                            ui.label(RichText::new(tr(app, "Nothing here yet")).size(13.0).color(skin::WEAK));
-                        });
-                    }
-                }
-                ui.add_space(4.0);
-                ui.separator();
-            }
-        });
-    });
-}
-
-fn tool(ui: &mut Ui, glyph: &str, tip: &str) -> egui::Response {
-    let (r, resp) = ui.allocate_exact_size(vec2(32.0, 32.0), Sense::click());
-    ui.painter().rect(r, 6.0, if resp.hovered() { skin::CARD_HI } else { skin::CARD }, Stroke::new(1.0, skin::BORDER), egui::StrokeKind::Inside);
-    ui.painter().text(r.center(), Align2::CENTER_CENTER, glyph, FontId::proportional(16.0), skin::TEXT);
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tip));
-    resp.on_hover_text(tip)
-}
-
-/// One row in the tree; returns whether it was clicked.
-fn row(ui: &mut Ui, text: &str, selected: bool, clickable: bool) -> bool {
-    let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 31.0), if clickable { Sense::click() } else { Sense::hover() });
-    let r = r.shrink2(vec2(6.0, 0.0));
-    if selected {
-        ui.painter().rect(r, 5.0, Color32::from_rgb(0x1c, 0x45, 0x80), Stroke::new(1.0, skin::TAB_EDGE), egui::StrokeKind::Inside);
-        ui.painter().text(r.left_center() + vec2(8.0, 0.0), Align2::LEFT_CENTER, "⠿", FontId::proportional(13.0), skin::TEXT);
-    } else if resp.hovered() && clickable {
-        ui.painter().rect_filled(r, 5.0, skin::CARD);
-    }
-    ui.painter().text(r.left_center() + vec2(30.0, 0.0), Align2::LEFT_CENTER, "▤", FontId::proportional(14.0), skin::WEAK);
-    ui.painter().text(r.left_center() + vec2(54.0, 0.0), Align2::LEFT_CENTER, text, FontId::proportional(14.5), Color32::WHITE);
-    clickable && resp.clicked()
 }
 
 fn preview(app: &mut DesignApp, ui: &mut Ui) {
     skin::panel_frame().inner_margin(egui::Margin::same(0)).show(ui, |ui| {
         ui.set_min_height(ui.available_height());
         ui.set_width(ui.available_width());
+        let assembled = app.ui.standard.assembly.assembled.is_some() && app.session.active().is_some();
         ui.horizontal(|ui| {
             ui.add_space(12.0);
             ui.label(RichText::new(tr(app, "Book Preview")).size(17.0).strong().color(Color32::WHITE));
+            if assembled {
+                ui.add_space(16.0);
+                let pages = app.ui.standard.assembly.pages_view;
+                for (is_pages, label) in [(true, "Pages"), (false, "Manuscript")] {
+                    if ui.selectable_label(pages == is_pages, tr(app, label)).clicked() {
+                        app.ui.standard.assembly.pages_view = is_pages;
+                    }
+                }
+            }
         });
         ui.separator();
-        if app.session.active().is_none() {
-            let r = ui.available_rect_before_wrap();
-            ui.painter().text(r.center(), Align2::CENTER_CENTER, tr(app, "Add your manuscript files, choose a theme and click Assemble Book.\nThe pages appear here."), FontId::proportional(16.0), skin::WEAK);
+        if !assembled || !app.ui.standard.assembly.pages_view {
+            structure::manuscript_preview(app, ui);
             return;
         }
         ui.horizontal(|ui| {
@@ -417,6 +491,103 @@ fn preview(app: &mut DesignApp, ui: &mut Ui) {
         });
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(skin::BG).inner_margin(egui::Margin::same(8))).show(ui, |ui| super::clean_canvas(app, ui));
     });
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Validate
+
+/// Real checks only. What has no check says so ("Not checked"); success is shown only for what was run.
+fn validate_book(app: &mut DesignApp) {
+    let mut out: Vec<Finding> = Vec::new();
+    let mut push = |level: Level, text: String| out.push(Finding { level, text });
+    let a = app.ui.standard.assembly.clone();
+    let st = &a.structure;
+    if st.entries.is_empty() {
+        push(Level::Error, tr(app, "There are no chapters in the book. Import a manuscript."));
+    } else {
+        push(Level::Passed, format!("{} {}", st.entries.len(), tr(app, "chapters in the book, each read from its manuscript file")));
+        match st.plan() {
+            Ok(_) => push(Level::Passed, tr(app, "The order shown is the order the book will be assembled in")),
+            Err(e) => push(Level::Error, e),
+        }
+    }
+    for s in &st.sources {
+        for w in &s.warnings {
+            push(Level::Warning, format!("{}: {w}", s.name));
+        }
+    }
+    let empty: Vec<String> = st.entries.iter().filter(|e| st.sources[e.src].segs.get(e.seg.unwrap_or(usize::MAX)).map_or(st.sources[e.src].words, |g| g.words) == 0).map(|e| st.title(e)).collect();
+    for t in &empty {
+        push(Level::Error, format!("\"{t}\" has no text."));
+    }
+    let mut seen: Vec<String> = Vec::new();
+    for e in &st.entries {
+        let t = st.title(e);
+        if seen.contains(&t) {
+            push(Level::Warning, format!("{} \"{t}\".", tr(app, "Two chapters are titled")));
+        }
+        seen.push(t);
+    }
+    let numbers: Vec<u64> = st.ordered().iter().filter(|e| e.section == 1).filter_map(|e| e.seg.and_then(|i| st.sources[e.src].segs.get(i)).and_then(|g| g.number)).collect();
+    if numbers.len() > 1 {
+        let ok = numbers.windows(2).all(|w| w[1] == w[0] + 1);
+        if ok {
+            push(Level::Passed, format!("{} {} {} {}", tr(app, "Chapter numbers run"), numbers[0], tr(app, "to"), numbers[numbers.len() - 1]));
+        } else {
+            push(Level::Warning, format!("{}: {}", tr(app, "Chapter numbers are not in sequence"), numbers.iter().map(u64::to_string).collect::<Vec<_>>().join(", ")));
+        }
+    }
+    if !st.left_out.is_empty() {
+        push(Level::Warning, format!("{} {}: {}", st.left_out.len(), tr(app, "chapter(s) are left out of the book"), st.left_out.iter().map(|e| st.title(e)).collect::<Vec<_>>().join("; ")));
+    }
+    if a.themes.iter().any(|t| t.0 == a.theme) {
+        push(Level::Passed, tr(app, "The publication theme is installed and valid"));
+    } else {
+        push(Level::Error, tr(app, "The chosen publication theme is not installed."));
+    }
+    // The composed pages: only when there are pages.
+    let composed = a.assembled.is_some() && app.session.active().is_some();
+    if composed {
+        match app.run("preflight.run", json!({})) {
+            Ok(r) => {
+                let issues = r["issues"].as_array().cloned().unwrap_or_default();
+                if issues.is_empty() {
+                    out.push(Finding { level: Level::Passed, text: tr(app, "Preflight ran on the composed pages: no overset text, table, link, font or colour problems") });
+                }
+                for i in issues {
+                    let level = if i["severity"] == "error" { Level::Error } else { Level::Warning };
+                    let page = i["page"].as_u64().map(|p| format!(" (page {})", p + 1)).unwrap_or_default();
+                    out.push(Finding { level, text: format!("{}{page}", i["message"].as_str().unwrap_or("")) });
+                }
+            }
+            Err(e) => out.push(Finding { level: Level::Error, text: format!("Preflight could not run: {e}") }),
+        }
+    } else {
+        out.push(Finding { level: Level::NotChecked, text: tr(app, "Composed pages (overset text, tables, fonts, artwork, colour): not checked until the book is assembled") });
+    }
+    out.push(Finding { level: Level::NotChecked, text: tr(app, "Cross-references: no check exists yet") });
+    out.push(Finding { level: Level::NotChecked, text: tr(app, "Margins and overlaps: no check exists yet") });
+    app.ui.standard.assembly.findings = Some(out);
+}
+
+fn validation(app: &mut DesignApp, ui: &mut Ui) {
+    let Some(f) = app.ui.standard.assembly.findings.clone() else { return };
+    skin::panel_frame().show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        let count = |l: Level| f.iter().filter(|x| x.level == l).count();
+        ui.label(RichText::new(tr(app, "Validation")).size(17.0).strong().color(Color32::WHITE));
+        ui.label(RichText::new(format!("{} {}  ·  {} {}  ·  {} {}", count(Level::Error), tr(app, "errors"), count(Level::Warning), tr(app, "warnings"), count(Level::NotChecked), tr(app, "not checked"))).size(12.5).color(skin::TEXT));
+        ui.add_space(4.0);
+        for (level, glyph, color) in [(Level::Error, "✖", Color32::from_rgb(0xff, 0x8a, 0x80)), (Level::Warning, "⚠", Color32::from_rgb(0xff, 0xc1, 0x07)), (Level::NotChecked, "○", skin::WEAK), (Level::Passed, "✔", skin::OK)] {
+            for x in f.iter().filter(|x| x.level == level) {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(RichText::new(glyph).size(14.0).color(color));
+                    ui.label(RichText::new(&x.text).size(12.5).color(if level == Level::Passed { skin::WEAK } else { skin::TEXT }));
+                });
+            }
+        }
+    });
+    ui.add_space(8.0);
 }
 
 fn field(ui: &mut Ui, label: &str) {
@@ -486,15 +657,17 @@ fn composition(app: &mut DesignApp, ui: &mut Ui) {
     });
 }
 
+
 fn progress(app: &mut DesignApp, ui: &mut Ui) {
     let a = &app.ui.standard.assembly;
     let theme_name = a.themes.iter().find(|t| t.0 == a.theme).map(|t| t.1.clone()).unwrap_or_default();
-    let sections = (0..3).filter(|s| a.chapters.iter().any(|c| c.section == *s)).count();
-    let done = [!a.chapters.is_empty(), !a.chapters.is_empty(), a.assembled.is_some(), a.assembled.is_some(), a.assembled.is_some()];
+    let n = a.structure.entries.len();
+    let sections = (0..3).filter(|s| a.structure.entries.iter().any(|c| c.section == *s)).count();
+    let done = [n > 0, n > 0, a.assembled.is_some(), a.assembled.is_some(), a.assembled.is_some()];
     let pages = a.assembled.as_ref().map_or(0, |p| p.0);
     let labels = [
-        format!("{} ({} {})", tr(app, "Manuscript imported"), a.chapters.len(), tr(app, "files")),
-        format!("{} ({} {})", tr(app, "Book structure organized"), sections, tr(app, "sections")),
+        format!("{} ({} {})", tr(app, "Manuscript imported"), a.structure.sources.len(), tr(app, "files")),
+        format!("{} ({n} {}, {sections} {})", tr(app, "Book structure organized"), tr(app, "chapters"), tr(app, "sections")),
         format!("{} ({theme_name})", tr(app, "Theme applied")),
         if pages > 0 { format!("{} ({pages} {})", tr(app, "Pages composed"), tr(app, "pages")) } else { tr(app, "Composing pages") },
         tr(app, "Finalizing publication"),
@@ -592,7 +765,7 @@ fn revisions(app: &mut DesignApp, ui: &mut Ui) {
             };
             ui.horizontal_wrapped(|ui| {
                 ui.label(RichText::new(icon).size(15.0).color(color));
-                ui.label(RichText::new(if c.title.is_empty() { name_of(&c.source) } else { c.title.clone() }).size(13.5).color(Color32::WHITE));
+                ui.label(RichText::new(if c.title.is_empty() { structure::name_of(&c.source) } else { c.title.clone() }).size(13.5).color(Color32::WHITE));
                 ui.label(RichText::new(tr(app, what)).size(12.5).color(skin::WEAK));
             });
             if !c.detail.is_empty() && c.state == "conflict" {

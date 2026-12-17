@@ -158,8 +158,30 @@ pub fn show(app: &mut DesignApp, ui: &mut Ui) {
         validate(app);
     }
     strip(app, ui);
-    egui::Panel::left("cindrix_pub_nav").exact_size(224.0).resizable(false).frame(egui::Frame::NONE.fill(skin::BG).inner_margin(egui::Margin { left: 10, right: 6, top: 18, bottom: 8 })).show(ui, |ui| side_nav(app, ui));
-    egui::Panel::right("cindrix_pub_settings").default_size(342.0).size_range(280.0..=460.0).frame(egui::Frame::NONE.fill(skin::BG).inner_margin(egui::Margin { left: 6, right: 12, top: 14, bottom: 14 })).show(ui, |ui| settings(app, ui));
+    let nav_spec = super::tray::Spec {
+        id: "cindrix_pub_nav",
+        label: "Publishing steps",
+        glyph: "≋",
+        right: false,
+        width: 224.0,
+        range: None,
+        margin: egui::Margin { left: 10, right: 6, top: 8, bottom: 8 },
+        open: |p: &super::StandardPanels| p.pub_nav_open,
+        set: |p: &mut super::StandardPanels, v| p.pub_nav_open = v,
+    };
+    super::tray::show(app, ui, &nav_spec, side_nav);
+    let settings_spec = super::tray::Spec {
+        id: "cindrix_pub_settings",
+        label: "Export settings",
+        glyph: "⚙",
+        right: true,
+        width: 342.0,
+        range: Some((280.0, 460.0)),
+        margin: egui::Margin { left: 6, right: 12, top: 8, bottom: 14 },
+        open: |p: &super::StandardPanels| p.pub_settings_open,
+        set: |p: &mut super::StandardPanels, v| p.pub_settings_open = v,
+    };
+    super::tray::show(app, ui, &settings_spec, settings);
     egui::CentralPanel::default().frame(egui::Frame::NONE.fill(skin::BG).inner_margin(egui::Margin::symmetric(8, 8))).show(ui, |ui| center(app, ui));
 }
 

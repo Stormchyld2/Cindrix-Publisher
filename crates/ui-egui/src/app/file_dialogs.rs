@@ -519,6 +519,11 @@ const GRAPHICS: &[&str] = &["png", "jpg", "jpeg", "gif", "webp", "tif", "tiff", 
 #[cfg(not(target_arch = "wasm32"))]
 fn open_filters(purpose: &str) -> &'static [OpenFilter] {
     match purpose {
+        "manuscript" => &[
+            OpenFilter { name: "Manuscripts (Word, Markdown, text, RTF)", extensions: &["docx", "md", "markdown", "txt", "rtf"] },
+            OpenFilter { name: "Word documents", extensions: &["docx"] },
+            OpenFilter { name: "Markdown", extensions: &["md", "markdown"] },
+        ],
         "swatches" => &[OpenFilter { name: "Swatch Exchange (ASE)", extensions: &["ase"] }],
         "script" => &[OpenFilter { name: "Script", extensions: &["dcscript", "txt", "json"] }],
         "shortcuts" => &[OpenFilter { name: "Shortcut set (JSON, InDesign text)", extensions: &["json", "txt"] }],

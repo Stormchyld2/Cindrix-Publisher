@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 use designcraft_doc::Story;
 use serde_json::{Value, json};
 
-use super::{CommandSpec, always, bad, cmd};
+use super::{CommandSpec, always, bad, cmd, has_doc};
 use crate::{Result, Session};
 
 pub(super) fn specs() -> Vec<CommandSpec> {
@@ -24,9 +24,18 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             "Recognise Manuscript Structure",
             ["File", "Publication"],
             None,
-            "{files?: [paths], folder?: path} → {files: [{path, name, kind, bytes, level, paragraphs, tables, words, segments: [{index, title, role: front|chapter|back, number?, paragraphs, tables, words}], warnings}], skipped: [{path, reason}]} reads manuscript files (Word .docx, Markdown .md, plain text, RTF) and recognises their chapters without changing anything; a folder lists its manuscript files in natural order",
+            "{files?: [paths], folder?: path, paths?: [file or folder paths, as dropped or picked]} → {files: [{path, name, kind, bytes, level, paragraphs, tables, words, segments: [{index, title, role: front|chapter|back, number?, paragraphs, tables, words}], warnings}], skipped: [{path, reason}]} reads manuscript files (Word .docx, Markdown .md, plain text, RTF) and recognises their chapters without changing anything; a folder lists its manuscript files in natural order",
             always,
             scan
+        ),
+        cmd!(
+            query "publication.chapterPages",
+            "Chapter Pages",
+            ["File", "Publication"],
+            None,
+            "{titles: [heading text]} → {pages, chapters: [{title, page?}]} the page (1-based) each heading starts on in the assembled book, found in the book's own text; a heading that is not found has no page",
+            has_doc,
+            chapter_pages
         ),
         cmd!(
             query "publication.segmentPreview",
@@ -263,6 +272,13 @@ fn scan(_s: &mut Session, p: &Value) -> Result<Value> {
         }
         folder_files(Path::new(dir), 0, &mut files, &mut skipped);
     }
+    for any in p.get("paths").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str) {
+        if crate::io::is_dir(any) {
+            folder_files(Path::new(any), 0, &mut files, &mut skipped);
+        } else {
+            files.push(PathBuf::from(any));
+        }
+    }
     if files.is_empty() && skipped.is_empty() {
         return Err(bad(ID, "give `files` or a `folder` that holds manuscript files"));
     }
@@ -295,6 +311,35 @@ fn scan(_s: &mut Session, p: &Value) -> Result<Value> {
     Ok(json!({"files": out, "skipped": skipped}))
 }
 
+fn chapter_pages(s: &mut Session, p: &Value) -> Result<Value> {
+    const ID: &str = "publication.chapterPages";
+    let titles: Vec<String> = p.get("titles").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).map(str::to_string).collect()).ok_or_else(|| bad(ID, "`titles` is required"))?;
+    let d = &s.doc()?.doc;
+    let rec = d.manuscript.as_ref().ok_or_else(|| bad(ID, "this document was not assembled from manuscript files"))?;
+    let sid = designcraft_doc::StoryId(rec.story);
+    let st = d.story(sid).ok_or_else(|| bad(ID, "the book's story is gone"))?;
+    let cs = designcraft_compose::compose_story(d, sid, &designcraft_compose::ComposeOptions::default());
+    let ranges = st.para_ranges();
+    let mut from = 0usize;
+    let mut out = Vec::new();
+    for t in &titles {
+        let want = t.trim();
+        let hit = (from..ranges.len()).find(|i| !want.is_empty() && st.text.get(ranges[*i].clone()).is_some_and(|x| x.trim() == want));
+        let page = hit.and_then(|i| {
+            from = i;
+            let (fi, ..) = designcraft_compose::caret(&cs, ranges[i].start)?;
+            let frame = cs.frames.get(fi)?.frame;
+            d.page_of_item(frame).map(|a| a + 1)
+        });
+        let mut v = json!({"title": t});
+        if let Some(pg) = page {
+            v["page"] = json!(pg);
+        }
+        out.push(v);
+    }
+    Ok(json!({"pages": d.pages().count(), "chapters": out}))
+}
+
 fn preview(_s: &mut Session, p: &Value) -> Result<Value> {
     const ID: &str = "publication.segmentPreview";
     let path = p.get("path").and_then(Value::as_str).ok_or_else(|| bad(ID, "`path` is required"))?;
@@ -310,12 +355,12 @@ fn preview(_s: &mut Session, p: &Value) -> Result<Value> {
     };
     let ranges = sc.story.para_ranges();
     let mut paragraphs = Vec::new();
-    for i in first..(first + count).min(sc.story.paras.len()) {
+    let end = (first + count).min(sc.story.paras.len());
+    for (pf, range) in sc.story.paras[first.min(end)..end].iter().zip(&ranges[first.min(end)..]) {
         if paragraphs.len() >= max {
             break;
         }
-        let pf = &sc.story.paras[i];
-        let text = sc.story.text.get(ranges[i].clone()).unwrap_or("");
+        let text = sc.story.text.get(range.clone()).unwrap_or("");
         let table = pf.table.and_then(|id| sc.story.tables.get(&id)).map(|t| {
             let cols = t.columns.len().max(1);
             let cells: Vec<Vec<String>> = t.cells.chunks(cols).take(14).map(|row| row.iter().map(|c| c.text.text.trim().to_string()).collect()).collect();
