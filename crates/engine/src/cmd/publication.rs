@@ -601,6 +601,9 @@ fn assemble(s: &mut Session, p: &Value) -> Result<Value> {
                "margins": {"top": pg.margins.top, "bottom": pg.margins.bottom, "inside": pg.margins.inside, "outside": pg.margins.outside},
                "bleed": pg.bleed, "title": title, "primaryTextFrame": true}),
     )?;
+    // A manuscript's symbols (arrows, bullets, check marks) must not print as empty boxes where the theme's font lacks
+    // them: the book draws them from other fonts, and Preflight still names any character no font has.
+    run(s, "document.preferences", json!({"glyphFallback": true}))?;
     for st in &theme.styles {
         create_style(s, st)?;
     }
