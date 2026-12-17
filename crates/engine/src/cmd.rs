@@ -45,6 +45,7 @@ mod notes;
 mod image_adjust;
 mod image_crop;
 mod publication;
+mod outline;
 mod revision;
 mod object;
 pub use object::text_frame_options_frames;
@@ -218,6 +219,7 @@ pub fn command_specs() -> &'static [CommandSpec] {
         v.extend(image_crop::specs());
         v.extend(publication::specs());
         v.extend(revision::specs());
+        v.extend(outline::specs());
         v.extend(paste_image::specs());
         v.extend(paste_svg::specs());
         v.extend(endnotes::specs());

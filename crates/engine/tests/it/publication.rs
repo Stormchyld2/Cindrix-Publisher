@@ -460,3 +460,63 @@ fn callouts_and_data_tables_are_editable_blocks_the_text_wraps_around_and_table_
     assert_eq!(g["options"]["placement"]["kind"], "fitColumn", "{g}");
     assert_eq!(g["options"]["repeatHeader"], false, "{g}");
 }
+
+/// One file holding a title block, three chapters and an appendix, with a table in chapter two.
+fn complete_manuscript(dir: &Path) -> String {
+    let path = dir.join("whole.md");
+    let body = |m: &str| (0..6).map(|i| format!("{m} paragraph {i} runs long enough to wrap onto a few lines.")).collect::<Vec<_>>().join("\n\n");
+    let text = format!(
+        "# MY BOOK\n\nFront words.\n\n## Preface\n\nPreface words.\n\n# Chapter 1: One\n\n{}\n\n# Chapter 2: Two\n\n{}\n\n| Name | Value |\n|---|---|\n| aa | 11 |\n\n# Chapter 3: Three\n\n{}\n\n# Appendix A: Extra\n\n{}\n",
+        body("ONE"),
+        body("TWO"),
+        body("THREE"),
+        body("APPX")
+    );
+    std::fs::write(&path, text).unwrap();
+    path.to_string_lossy().into_owned()
+}
+
+#[test]
+fn a_complete_manuscript_is_recognised_as_front_matter_chapters_and_back_matter() {
+    let dir = scratch("scan");
+    let file = complete_manuscript(&dir);
+    let mut s = Session::new();
+    let r = s.execute("publication.scan", &json!({"files": [file]})).unwrap();
+    let segs = r["files"][0]["segments"].as_array().unwrap();
+    let roles: Vec<&str> = segs.iter().map(|g| g["role"].as_str().unwrap()).collect();
+    assert_eq!(roles, ["front", "chapter", "chapter", "chapter", "back"]);
+    assert_eq!(segs[2]["number"], 2);
+    assert_eq!(segs[2]["tables"], 1);
+    // Nothing is changed by looking, and the unsupported-content list is a list, not a guess.
+    assert!(s.doc().is_err());
+    assert!(r["files"][0]["warnings"].is_array());
+}
+
+#[test]
+fn chapters_can_be_reordered_or_left_out_and_the_book_follows_the_order_shown() {
+    let dir = scratch("reorder");
+    let file = complete_manuscript(&dir);
+    let mut s = Session::new();
+    let none = dir.join("none").to_string_lossy().into_owned();
+    // Chapter 3 before chapter 2, the appendix kept, chapter 1 left out.
+    let r = s.execute("publication.assemble", &json!({"files": [file.clone()], "themesDir": none, "order": {file.clone(): [0, 3, 2, 4]}})).unwrap();
+    let t = text(&s, r["story"].as_u64().unwrap());
+    let at = |m: &str| t.find(m).unwrap_or_else(|| panic!("{m} missing"));
+    assert!(at("Chapter 3: Three") < at("Chapter 2: Two") && at("Chapter 2: Two") < at("Appendix A"));
+    assert!(!t.contains("ONE paragraph"), "a chapter the author left out is not in the book");
+    assert_eq!(t.matches("THREE paragraph").count(), 6);
+    assert_eq!(t.matches("TWO paragraph").count(), 6);
+    // The table stays with its chapter, and the heading after a moved chapter keeps its style.
+    let st = s.doc().unwrap();
+    assert_eq!(st.doc.story(StoryId(r["story"].as_u64().unwrap())).unwrap().tables.len(), 1);
+    let story = st.doc.story(StoryId(r["story"].as_u64().unwrap())).unwrap();
+    let heads = story.paras.iter().filter(|p| p.style == "Chapter Title").count();
+    assert_eq!(heads, 4, "front title, chapters 3 and 2, the appendix");
+    // Leaving a chapter out is said, never silent.
+    let warnings = r["warnings"].as_array().unwrap();
+    assert!(warnings.iter().any(|w| w.as_str().unwrap().contains("Chapter 1: One")), "{warnings:?}");
+    // A bad list is refused before anything is built.
+    let mut s2 = Session::new();
+    let err = s2.execute("publication.assemble", &json!({"files": [file.clone()], "themesDir": none, "order": {file: [0, 0]}})).unwrap_err().to_string();
+    assert!(err.contains("once"), "{err}");
+}

@@ -106,6 +106,29 @@ pub fn import(name: &str, bytes: &[u8]) -> Result<Imported, ImportError> {
     Ok(plain(&tagged::decode(bytes)))
 }
 
+/// What a Word file holds that [`import`] cannot keep, found by listing the package: charts, embedded pictures, review
+/// comments, headers and footers. One sentence each, for the author; nothing is read from the parts themselves.
+pub fn word_losses(bytes: &[u8]) -> Vec<String> {
+    let Ok(mut zip) = zip::ZipArchive::new(std::io::Cursor::new(bytes)) else { return Vec::new() };
+    let names: Vec<String> = (0..zip.len()).filter_map(|i| zip.by_index(i).ok().map(|f| f.name().unwrap_or_default().to_string())).collect();
+    let mut out = Vec::new();
+    let charts = names.iter().filter(|n| n.starts_with("word/charts/chart") && n.ends_with(".xml")).count();
+    if charts > 0 {
+        out.push(format!("{charts} Word chart(s) are not imported; their captions are kept as text. Recreate the charts or place them as pictures."));
+    }
+    let pictures = names.iter().filter(|n| n.starts_with("word/media/")).count();
+    if pictures > 0 {
+        out.push(format!("{pictures} embedded picture(s) are not imported; place them in Design."));
+    }
+    if names.iter().any(|n| n == "word/comments.xml") {
+        out.push("Word review comments are not imported.".into());
+    }
+    if names.iter().any(|n| n.starts_with("word/header") || n.starts_with("word/footer")) {
+        out.push("Word headers and footers are not imported; the theme's running heads and page numbers are used.".into());
+    }
+    out
+}
+
 /// Plain text: line breaks become paragraphs (CRLF / CR normalised). The private-use characters
 /// (U+E000–U+E1FF) that stories use as markers are dropped, since a stray one would be read as a
 /// marker without its payload.

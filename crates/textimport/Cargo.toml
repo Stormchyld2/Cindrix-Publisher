@@ -18,6 +18,8 @@ craft-wordmodel = { workspace = true }
 craft-markdown = { workspace = true }
 craft-idml = { workspace = true }
 craft-file-formats = { workspace = true }
+# Lists the parts of a Word package (charts, comments) the importer cannot keep, so the author is told.
+zip = { workspace = true }
 
 [dev-dependencies]
 craft-xls = { workspace = true, features = ["test-support"] }

@@ -202,7 +202,7 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             "Assemble Book…",
             ["File", "Publication"],
             None,
-            "{files: [manuscript paths in chapter order: .md, .txt, .docx, .rtf], theme?: id (default classic-book), title?, width?, height? (override the theme's page size, points), columns?, tableSpan?, tableContinue?, toc?, runningLines?, chapterOpeners?, themeStyles? (switches, true unless noted; toc is false), themesDir?} → {title, theme, pages, chapters, warnings} builds a new editable publication in the active window. A missing file or unknown theme is an error before anything is built; no manuscript text is dropped.",
+            "{files: [manuscript paths in chapter order: .md, .txt, .docx, .rtf], order?: {path: [chapter numbers from publication.scan, in book order; a number left out leaves that chapter out and says so in warnings]}, theme?: id (default classic-book), title?, width?, height? (override the theme's page size, points), columns?, tableSpan?, tableContinue?, toc?, runningLines?, chapterOpeners?, themeStyles? (switches, true unless noted; toc is false), themesDir?} → {title, theme, pages, chapters, warnings} builds a new editable publication in the active window. A missing file or unknown theme is an error before anything is built; no manuscript text is dropped.",
             always,
             assemble
         ),
@@ -598,6 +598,11 @@ fn assemble(s: &mut Session, p: &Value) -> Result<Value> {
         }
         if let Some(w) = placed.get("warnings").and_then(Value::as_array) {
             warnings.extend(w.iter().filter_map(Value::as_str).map(|w| format!("{}: {w}", file.display())));
+        }
+        let order = p.get("order").and_then(|o| o.get(file.to_string_lossy().as_ref())).and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_u64).map(|n| n as usize).collect::<Vec<_>>());
+        if let Some(order) = order {
+            let begin = starts.last().copied().unwrap_or(0);
+            warnings.extend(super::outline::apply_order(s, story, begin, file, &order, &found.theme.style_map)?);
         }
         let now = s.doc()?.doc.story(designcraft_doc::StoryId(story)).map(|st| st.text.len()).unwrap_or(0);
         if now <= expected_len {
