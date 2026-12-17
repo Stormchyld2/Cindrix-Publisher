@@ -444,9 +444,9 @@ mod framework {
                     }
                 },
                 |ui, _| {
-                    // Always one click away: the ArtCraft community Discord.
-                    if crate::about::discord_framework(ui, "Discord".to_owned(), "app_bar_discord") {
-                        asks.borrow_mut().push(Ask::Run("help.discord", json!({})));
+                    // Always one click away: back to Standard Mode. The document, its history, the page and the selection stay as they are.
+                    if Button::new(tr("Standard Mode")).id_salt("app_bar_standard").variant(Variant::PRIMARY).tooltip(tr("Return to the Dashboard, Assembly, Design and Publishing workspaces")).show(ui).clicked() {
+                        asks.borrow_mut().push(Ask::Run("app.standardMode", json!({})));
                     }
                     let share = {
                         let face = TabGlyph("share");

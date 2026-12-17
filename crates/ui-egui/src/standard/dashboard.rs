@@ -328,12 +328,12 @@ pub fn new_book_dialog(app: &mut DesignApp, ctx: &egui::Context) {
         }
         ui.add_space(8.0);
         ui.label(tr(app, "Publication theme"));
-        let shown = themes.iter().find(|t| t.0 == theme).map_or_else(|| theme.clone(), |t| t.1.clone());
-        egui::ComboBox::from_id_salt("new_book_theme").selected_text(shown).width(380.0).show_ui(ui, |ui| {
-            for (id, name, desc) in &themes {
-                ui.selectable_value(&mut theme, id.clone(), name.as_str()).on_hover_text(desc);
-            }
-        });
+        let names: Vec<String> = themes.iter().map(|t| t.1.clone()).collect();
+        let cur = themes.iter().position(|t| t.0 == theme).unwrap_or(0);
+        let next = skin::pick(ui, "new_book_theme", &tr(app, "Publication theme"), &names, cur);
+        if let Some(t) = themes.get(next) {
+            theme = t.0.clone();
+        }
         ui.add_space(4.0);
         ui.label(RichText::new(tr(app, "Page size, layout and composition options are set in Assembly. You can change the theme there too.")).size(12.0).color(skin::WEAK));
         ui.add_space(10.0);

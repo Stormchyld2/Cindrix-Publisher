@@ -284,6 +284,13 @@ pub fn quick_apply_items(session: &designcraft_engine::Session, query: &str, cjk
 const NOT_SEARCHED: &[&str] = &[
     // The agent settings, which Preferences › AI Agents shows.
     "app.agentSettings",
+    // Standard Mode's Assembly commands, which act on a chapter, a source or a list of paths given as parameters.
+    "assembly.select",
+    "assembly.move",
+    "assembly.remove",
+    "assembly.restore",
+    "assembly.setSection",
+    "assembly.readAs",
     // The workspace to switch to or delete.
     "window.workspace",
     "window.deleteWorkspace",

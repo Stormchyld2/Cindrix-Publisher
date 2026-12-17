@@ -62,15 +62,13 @@ fn recent_preview_texture(ctx: &egui::Context, path: &str, modified: Option<std:
 mod framework {
     use super::{DesignApp, START_SCREEN_RECENT, Tokens, json, recent_file_stat, recent_preview_texture};
     use craft_behavior::{Metrics, NavShape, Roving, Sense};
-    use craft_ui_panels::sections::GroupBox;
-    use craft_ui_widgets::buttons::{Button, Link};
+    use craft_ui_widgets::buttons::Button;
     use craft_ui_widgets::contract::{
         BodyLayout, Common, Component, Container, ContainerProps, Cx, MeasureCx, PaintUi, Pointer as _, Props as _, Role, Scroll, Show as _,
         ShowContainer as _, Sizing, clicked,
     };
-    use craft_ui_widgets::display::{Picture, PictureSize, Shade, Text};
+    use craft_ui_widgets::display::{Shade, Text};
     use craft_ui_widgets::layout_components::{Row, Stack};
-    use craft_ui_widgets::list::{ThumbAspect, ThumbSize};
     use craft_ui_widgets::runtime::env::Label;
     use craft_ui_widgets::style::{ComponentStyle, FocusLook, StyleCx, TypeRole, Variant};
 
@@ -196,8 +194,8 @@ mod framework {
         let room = (r.height() - 96.0).max(120.0);
         ui.scope_builder(egui::UiBuilder::new().max_rect(r.shrink(48.0)), |ui| {
             Stack::new().id_salt("start_screen").fill_width().scroll(Scroll::vertical()).room_height(room).show(ui, |ui, _| {
-                Text::new(tr("Welcome to DesignCraft")).role(TypeRole::Title).sizing(Sizing::FillWidth).show(ui);
-                Text::new(tr("Page layout for print and screen — fast, open and scriptable.")).shade(Shade::Muted).sizing(Sizing::FillWidth).show(ui);
+                Text::new(tr("Welcome to Cindrix Publisher")).role(TypeRole::Title).sizing(Sizing::FillWidth).show(ui);
+                Text::new(tr("Books, rulebooks and manuals, composed offline.")).shade(Shade::Muted).sizing(Sizing::FillWidth).show(ui);
                 Row::new().id_salt("start_actions").wrap(true).show(ui, |ui, _| {
                     if Button::new(padded(&lang, "  New file  ")).id_salt("start_new").variant(Variant::PRIMARY).show(ui).clicked() {
                         asks.push(Ask::Run("app.newDocumentDialog", json!({})));
@@ -208,35 +206,6 @@ mod framework {
                     if Button::new(padded(&lang, "  Open sample magazine  ")).id_salt("start_sample").show(ui).clicked() {
                         asks.push(Ask::Run("file.newSample", json!({})));
                     }
-                });
-                GroupBox::new(tr("Join the ArtCraft community"), None).id_salt("start_community").show(ui, |ui, _| {
-                    Row::new().id_salt("start_community_row").fill_width().show(ui, |ui, _| {
-                        Picture::painter("", ThumbAspect::SQUARE, move |cx, rect| {
-                            crate::about::paint_mark_in(cx.painter.ctx(), &cx.painter, rect, crate::about::BRAND);
-                        })
-                        .id_salt("start_mark")
-                        .extent(PictureSize::Thumb(ThumbSize::Large))
-                        .show(ui);
-                        Stack::new().id_salt("start_community_text").fill_width().show(ui, |ui, _| {
-                            Text::new(tr("Get help, share your layouts and shape what we build next."))
-                                .shade(Shade::Muted)
-                                .sizing(Sizing::FillWidth)
-                                .show(ui);
-                            Row::new().id_salt("start_links").wrap(true).show(ui, |ui, _| {
-                                for (text, id) in
-                                    [("DesignCraft page", "help.appPage"), ("GitHub", "help.github"), ("getartcraft.com", "help.website")]
-                                {
-                                    let url = designcraft_engine::links::get(&id[5..]).unwrap_or_default();
-                                    if Link::new(text).url(url.to_string()).id_salt(id).show(ui).clicked() {
-                                        asks.push(Ask::Run(id, json!({})));
-                                    }
-                                }
-                            });
-                        });
-                        if crate::about::discord_framework(ui, tr("Join our Discord"), "start_discord") {
-                            asks.push(Ask::Run("help.discord", json!({})));
-                        }
-                    });
                 });
                 if !rows.is_empty() {
                     Text::new(tr("Recent files")).role(TypeRole::BodyStrong).sizing(Sizing::FillWidth).show(ui);
