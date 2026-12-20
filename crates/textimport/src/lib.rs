@@ -10,6 +10,7 @@
 
 mod docx;
 pub mod export;
+pub mod headings;
 mod markdown;
 mod rtf;
 pub mod tagged;

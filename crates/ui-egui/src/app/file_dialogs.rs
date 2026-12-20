@@ -526,7 +526,7 @@ fn open_filters(purpose: &str) -> &'static [OpenFilter] {
         ],
         // The Dashboard's Open Book: publications first. A manuscript picked here is imported into Assembly.
         "publication" => &[
-            OpenFilter { name: "Publications (DesignCraft, Book, IDML)", extensions: &["designcraft", "dcbook", "idml"] },
+            OpenFilter { name: "Publications (Cindrix, Book, IDML)", extensions: &["designcraft", "dcbook", "idml"] },
             OpenFilter { name: "Manuscripts to import (Word, Markdown, text, RTF)", extensions: &["docx", "md", "markdown", "txt", "rtf"] },
             OpenFilter { name: "All files", extensions: &[ALL_FILES] },
         ],
@@ -583,15 +583,15 @@ fn open_filters(purpose: &str) -> &'static [OpenFilter] {
         ],
         // A document the Book panel adds, or a document to load styles from: a book is not one.
         "document" | "styles" => &[
-            OpenFilter { name: "DesignCraft, IDML or InDesign", extensions: &["designcraft", "idml", "indd", "indt"] },
-            OpenFilter { name: "DesignCraft", extensions: &["designcraft"] },
+            OpenFilter { name: "Cindrix Publisher, IDML or InDesign", extensions: &["designcraft", "idml", "indd", "indt"] },
+            OpenFilter { name: "Cindrix Publisher", extensions: &["designcraft"] },
             OpenFilter { name: "InDesign Markup (IDML)", extensions: &["idml"] },
             OpenFilter { name: "InDesign document or template (INDD, INDT)", extensions: &["indd", "indt"] },
             OpenFilter { name: "All files", extensions: &[ALL_FILES] },
         ],
         _ => &[
-            OpenFilter { name: "DesignCraft, Book, IDML or InDesign", extensions: &["designcraft", "dcbook", "idml", "indd", "indt"] },
-            OpenFilter { name: "DesignCraft", extensions: &["designcraft"] },
+            OpenFilter { name: "Cindrix Publisher, Book, IDML or InDesign", extensions: &["designcraft", "dcbook", "idml", "indd", "indt"] },
+            OpenFilter { name: "Cindrix Publisher", extensions: &["designcraft"] },
             OpenFilter { name: "Book", extensions: &["dcbook"] },
             OpenFilter { name: "InDesign Markup (IDML)", extensions: &["idml"] },
             OpenFilter { name: "InDesign document or template (INDD, INDT)", extensions: &["indd", "indt"] },

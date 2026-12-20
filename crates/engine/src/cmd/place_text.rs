@@ -587,6 +587,11 @@ pub(super) fn place_text(
     before: Option<designcraft_doc::Fingerprint>,
 ) -> Result<Value> {
     let mut imp = designcraft_textimport::import(name, bytes).map_err(|e| bad("file.place", e.to_string()))?;
+    // Assemble Book asks for this: chapter titles typed in plain text become headings, exactly as the chapter scan
+    // saw them, so the Book Structure list and the book agree.
+    if p.get("detectHeadings").and_then(Value::as_bool).unwrap_or(false) {
+        designcraft_textimport::headings::promote_plain_headings(&mut imp);
+    }
     let remove = p.get("removeStyles").and_then(Value::as_bool).unwrap_or(false);
     if remove {
         strip(&mut imp.story);

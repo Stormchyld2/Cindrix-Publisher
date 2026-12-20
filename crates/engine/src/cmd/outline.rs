@@ -72,7 +72,8 @@ pub(crate) struct Seg {
 /// The heading level chapters start at: 1, unless the only top heading is the document's title (it comes first and
 /// lower headings follow), then the next level down.
 pub(crate) fn chapter_level(story: &Story) -> u8 {
-    let levels: Vec<(usize, u8)> = story.paras.iter().enumerate().filter_map(|(i, p)| heading_level(&p.style).filter(|l| *l >= 1).map(|l| (i, l))).collect();
+    let levels: Vec<(usize, u8)> =
+        story.paras.iter().enumerate().filter_map(|(i, p)| heading_level(&p.style).filter(|l| *l >= 1).map(|l| (i, l))).collect();
     let Some(min) = levels.iter().map(|(_, l)| *l).min() else { return 1 };
     let at_top: Vec<usize> = levels.iter().filter(|(_, l)| *l == min).map(|(i, _)| *i).collect();
     if at_top.len() == 1 && at_top[0] < 3 && levels.iter().any(|(_, l)| *l == min + 1) {
@@ -85,7 +86,8 @@ pub(crate) fn chapter_level(story: &Story) -> u8 {
 /// preamble segment (front matter such as a title block).
 pub(crate) fn segments_in(story: &Story, range: std::ops::Range<usize>, boundary: &dyn Fn(&str) -> bool) -> Vec<Seg> {
     let paras = story.para_ranges();
-    let inside: Vec<usize> = (0..paras.len()).filter(|i| paras[*i].start >= range.start && paras[*i].start < range.end.max(range.start + 1)).collect();
+    let inside: Vec<usize> =
+        (0..paras.len()).filter(|i| paras[*i].start >= range.start && paras[*i].start < range.end.max(range.start + 1)).collect();
     let Some(&first) = inside.first() else { return Vec::new() };
     let mut cuts: Vec<usize> = inside.iter().copied().filter(|i| story.paras.get(*i).is_some_and(|p| boundary(&p.style))).collect();
     let mut out = Vec::new();
@@ -118,7 +120,19 @@ pub(crate) fn role_of(title: &str, preamble: bool, seen_chapter: bool) -> (&'sta
     if let Some(rest) = t.strip_prefix("chapter ").or_else(|| t.strip_prefix("part ")) {
         return ("chapter", number(rest));
     }
-    const BACK: [&str; 11] = ["appendix", "glossary", "index", "bibliography", "references", "afterword", "colophon", "about the author", "credits", "endnotes", "acknowledg"];
+    const BACK: [&str; 11] = [
+        "appendix",
+        "glossary",
+        "index",
+        "bibliography",
+        "references",
+        "afterword",
+        "colophon",
+        "about the author",
+        "credits",
+        "endnotes",
+        "acknowledg",
+    ];
     if seen_chapter && BACK.iter().any(|b| t.starts_with(b)) {
         return ("back", None);
     }
@@ -239,6 +253,9 @@ pub(crate) fn scan_bytes(path: &Path, bytes: &[u8]) -> std::result::Result<Scann
             warnings.push(w);
         }
     }
+    let mut imported = imported;
+    // A manuscript with no heading styles still has chapters: "CHAPTER ONE", "Prologue", "Appendix A".
+    designcraft_textimport::headings::promote_plain_headings(&mut imported);
     let story = imported.story;
     let level = chapter_level(&story);
     let segs = segments_in(&story, 0..story.text.len(), &|style| heading_level(style) == Some(level));
@@ -264,7 +281,8 @@ fn seg_json(story: &Story, segs: &[Seg]) -> Vec<Value> {
 
 fn scan(_s: &mut Session, p: &Value) -> Result<Value> {
     const ID: &str = "publication.scan";
-    let mut files: Vec<PathBuf> = p.get("files").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).map(PathBuf::from).collect()).unwrap_or_default();
+    let mut files: Vec<PathBuf> =
+        p.get("files").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).map(PathBuf::from).collect()).unwrap_or_default();
     let mut skipped: Vec<Value> = Vec::new();
     if let Some(dir) = p.get("folder").and_then(Value::as_str) {
         if !crate::io::is_dir(dir) {
@@ -313,7 +331,11 @@ fn scan(_s: &mut Session, p: &Value) -> Result<Value> {
 
 fn chapter_pages(s: &mut Session, p: &Value) -> Result<Value> {
     const ID: &str = "publication.chapterPages";
-    let titles: Vec<String> = p.get("titles").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).map(str::to_string).collect()).ok_or_else(|| bad(ID, "`titles` is required"))?;
+    let titles: Vec<String> = p
+        .get("titles")
+        .and_then(Value::as_array)
+        .map(|a| a.iter().filter_map(Value::as_str).map(str::to_string).collect())
+        .ok_or_else(|| bad(ID, "`titles` is required"))?;
     let d = &s.doc()?.doc;
     let rec = d.manuscript.as_ref().ok_or_else(|| bad(ID, "this document was not assembled from manuscript files"))?;
     let sid = designcraft_doc::StoryId(rec.story);
@@ -363,7 +385,8 @@ fn preview(_s: &mut Session, p: &Value) -> Result<Value> {
         let text = sc.story.text.get(range.clone()).unwrap_or("");
         let table = pf.table.and_then(|id| sc.story.tables.get(&id)).map(|t| {
             let cols = t.columns.len().max(1);
-            let cells: Vec<Vec<String>> = t.cells.chunks(cols).take(14).map(|row| row.iter().map(|c| c.text.text.trim().to_string()).collect()).collect();
+            let cells: Vec<Vec<String>> =
+                t.cells.chunks(cols).take(14).map(|row| row.iter().map(|c| c.text.text.trim().to_string()).collect()).collect();
             json!({"rows": t.rows.len(), "columns": t.columns.len(), "cells": cells})
         });
         let mut v = json!({"style": pf.style, "text": text.chars().filter(|c| !('\u{E000}'..='\u{E1FF}').contains(c)).collect::<String>()});
@@ -381,7 +404,14 @@ fn preview(_s: &mut Session, p: &Value) -> Result<Value> {
 
 /// Puts the chapters of the file just placed at `begin..` of the book's story in the author's order, leaving out the
 /// ones the author removed. Returns what was left out, for the warnings (nothing is dropped without being named).
-pub(crate) fn apply_order(s: &mut Session, story: u64, begin: usize, file: &Path, order: &[usize], style_map: &std::collections::BTreeMap<String, String>) -> Result<Vec<String>> {
+pub(crate) fn apply_order(
+    s: &mut Session,
+    story: u64,
+    begin: usize,
+    file: &Path,
+    order: &[usize],
+    style_map: &std::collections::BTreeMap<String, String>,
+) -> Result<Vec<String>> {
     const ID: &str = "publication.assemble";
     let bytes = crate::io::read(file).map_err(|e| bad(ID, format!("{}: {e}", file.display())))?;
     let sc = scan_bytes(file, &bytes).map_err(|e| bad(ID, format!("{}: {e}", file.display())))?;
@@ -405,7 +435,14 @@ pub(crate) fn apply_order(s: &mut Session, story: u64, begin: usize, file: &Path
         let end = st.text.len();
         let segs = segments_in(st, begin..end, &|x| x == boundary);
         if segs.len() != n {
-            return Err(bad(ID, format!("{}: its {n} chapters were found as {} in the book, so the order could not be applied and nothing was built", file.display(), segs.len())));
+            return Err(bad(
+                ID,
+                format!(
+                    "{}: its {n} chapters were found as {} in the book, so the order could not be applied and nothing was built",
+                    file.display(),
+                    segs.len()
+                ),
+            ));
         }
         let pieces: Vec<Story> = order.iter().map(|&i| st.extract(segs[i].start..segs[i].end)).collect();
         st.delete(begin..end);
@@ -426,7 +463,11 @@ pub(crate) fn apply_order(s: &mut Session, story: u64, begin: usize, file: &Path
         Ok(())
     })?;
     let left_out: Vec<&str> = (0..n).filter(|i| !order.contains(i)).map(|i| sc.segs[i].title.as_str()).collect();
-    Ok(if left_out.is_empty() { Vec::new() } else { vec![format!("{}: left out of the book at your request: {}", file.display(), left_out.join("; "))] })
+    Ok(if left_out.is_empty() {
+        Vec::new()
+    } else {
+        vec![format!("{}: left out of the book at your request: {}", file.display(), left_out.join("; "))]
+    })
 }
 
 #[cfg(test)]

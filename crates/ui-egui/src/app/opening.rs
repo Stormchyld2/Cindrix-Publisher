@@ -159,4 +159,31 @@ mod tests {
         assert_eq!(titles, ["First", "Second"]);
         assert_eq!(app.session.active().unwrap().doc.title, "Second");
     }
+
+    /// Windows reads a file on a worker thread, so the document only exists on a later frame. The author who clicked
+    /// Open Book on the Dashboard must land in the book then, not stay on the Dashboard; someone already in another
+    /// workspace is not moved.
+    #[test]
+    fn a_publication_opened_in_the_background_leaves_the_dashboard_when_it_arrives() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("Book.designcraft").to_string_lossy().into_owned();
+        let mut writer = DesignApp::new(designcraft_engine::Session::new(), crate::Services::default());
+        writer.run("file.new", json!({"title": "Book"})).unwrap();
+        writer.run("file.saveAs", json!({"path": path})).unwrap();
+        for (start, expect) in [(crate::standard::Workspace::Dashboard, crate::standard::Workspace::Design), (crate::standard::Workspace::Publish, crate::standard::Workspace::Publish)] {
+            let mut app = DesignApp::new(designcraft_engine::Session::new(), crate::Services::default());
+            app.ui.standard.mode = true;
+            app.ui.standard.workspace = start;
+            app.ui.standard.library.focus = true;
+            let cancel = Arc::new(AtomicBool::new(false));
+            let read_document = designcraft_engine::cmd::read_document(&path, &cancel).unwrap();
+            let (send, read) = std::sync::mpsc::channel();
+            app.opening.push(Opening { path: path.clone(), name: "Book.designcraft".into(), cancel, read });
+            assert_eq!(app.ui.standard.workspace, start, "nothing has opened yet");
+            assert!(send.send(Ok(read_document)).is_ok());
+            app.poll_opening(&egui::Context::default());
+            assert!(app.session.active().is_some(), "the book is open");
+            assert_eq!(app.ui.standard.workspace, expect);
+        }
+    }
 }

@@ -580,3 +580,53 @@ fn code_text_never_leaves_a_missing_font_for_preflight_to_block_publishing() {
     let missing: Vec<&Value> = fonts.as_array().unwrap().iter().filter(|f| f["missing"] == true).collect();
     assert!(missing.is_empty(), "a font this book names is missing: {missing:?}");
 }
+
+fn unstyled_manuscript(dir: &Path, name: &str) -> String {
+    let path = dir.join(name);
+    let body = |m: &str| (0..5).map(|i| format!("{m} paragraph {i} runs long enough to wrap onto a few lines of the column.")).collect::<Vec<_>>().join("\n\n");
+    let text = format!(
+        "The Long Road\nby A. Writer\n\nPrologue\n\n{}\n\nCHAPTER ONE\n\nThe Gate\n\n{}\n\nChapter Two: The River\n\n{}\n\nCHAPTER THREE\n\n{}\n\nAppendix A\n\n{}\n",
+        body("PRO"),
+        body("ONE"),
+        body("TWO"),
+        body("THREE"),
+        body("APPX")
+    );
+    std::fs::write(&path, text).unwrap();
+    path.to_string_lossy().into_owned()
+}
+
+#[test]
+fn a_plain_text_manuscript_without_heading_styles_still_splits_into_chapters_and_follows_their_order() {
+    let dir = scratch("plainheads");
+    let file = unstyled_manuscript(&dir, "novel.txt");
+    let mut s = Session::new();
+    let r = s.execute("publication.scan", &json!({"files": [file.clone()]})).unwrap();
+    let segs = r["files"][0]["segments"].as_array().unwrap();
+    let titles: Vec<&str> = segs.iter().map(|g| g["title"].as_str().unwrap()).collect();
+    assert_eq!(titles, ["The Long Road", "Prologue", "CHAPTER ONE", "Chapter Two: The River", "CHAPTER THREE", "Appendix A"], "{r}");
+    let roles: Vec<&str> = segs.iter().map(|g| g["role"].as_str().unwrap()).collect();
+    assert_eq!(roles, ["front", "front", "chapter", "chapter", "chapter", "back"]);
+
+    // The book is built from the same recognition: chapter three first, the first chapter left out.
+    let none = dir.join("none").to_string_lossy().into_owned();
+    let r = s.execute("publication.assemble", &json!({"files": [file.clone()], "themesDir": none, "order": {file: [0, 1, 4, 3, 5]}})).unwrap();
+    let story = r["story"].as_u64().unwrap();
+    let t = text(&s, story);
+    let at = |m: &str| t.find(m).unwrap_or_else(|| panic!("{m} missing"));
+    assert!(at("CHAPTER THREE") < at("Chapter Two: The River") && at("Chapter Two: The River") < at("Appendix A"));
+    assert!(!t.contains("ONE paragraph"), "the chapter the author left out is not in the book");
+    assert_eq!(t.matches("THREE paragraph").count(), 5, "no text of a kept chapter is lost");
+    let heads = s.doc().unwrap().doc.story(StoryId(story)).unwrap().paras.iter().filter(|p| p.style == "Chapter Title").count();
+    assert_eq!(heads, 4, "each kept chapter title carries the theme's chapter style: {heads}");
+}
+
+#[test]
+fn a_manuscript_that_uses_heading_styles_is_not_second_guessed() {
+    let dir = scratch("styledheads");
+    let path = dir.join("styled.md");
+    std::fs::write(&path, "# Chapter 1\n\nA body line.\n\nChapter 9 is not a heading here.\n\n# Chapter 2\n\nMore.\n").unwrap();
+    let mut s = Session::new();
+    let r = s.execute("publication.scan", &json!({"files": [path.to_string_lossy()]})).unwrap();
+    assert_eq!(r["files"][0]["segments"].as_array().unwrap().len(), 2);
+}

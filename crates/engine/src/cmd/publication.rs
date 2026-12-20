@@ -690,7 +690,7 @@ fn assemble(s: &mut Session, p: &Value) -> Result<Value> {
             }
         }
         starts.push(if i == 0 { 0 } else { s.doc()?.doc.story(designcraft_doc::StoryId(story)).map(|st| st.text.len()).unwrap_or(0) });
-        let mut params = json!({"path": file.to_string_lossy(), "styleMap": style_map, "styleConflicts": "useExisting"});
+        let mut params = json!({"path": file.to_string_lossy(), "styleMap": style_map, "styleConflicts": "useExisting", "detectHeadings": true});
         if i == 0 {
             params["frame"] = json!(frame);
         }

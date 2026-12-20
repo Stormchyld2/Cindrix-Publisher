@@ -93,6 +93,11 @@ impl DesignApp {
         if let Err(e) = self.run("window.panel.activate", json!({"panel": "book"})) {
             log::warn!("{path}: {e}");
         }
+        if self.ui.standard.mode {
+            // The multi-file book list is the Book panel, which only Expert Mode draws. Say so rather than appear to do nothing.
+            let name = std::path::Path::new(path).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            self.status(crate::i18n::tr(&self.ui.language, "{name} is a multi-file book. Its chapter files are listed in the Book panel in Expert Mode; open a chapter's publication to work on it here.").replace("{name}", &name));
+        }
         Ok(opened)
     }
 
@@ -588,8 +593,22 @@ impl DesignApp {
             self.ui.dialog = Some(dialogs::Dialog::new("alert", json!({"title": title, "file": file, "message": e})));
         } else if let Ok(result) = &r {
             self.show_warnings("Import Warnings", &file, result);
+            if matches!(cmd, "file.open" | "file.openRecent") {
+                self.leave_dashboard_for_opened_book();
+            }
         }
         r
+    }
+
+    /// Standard Mode: a publication opened from the Dashboard (Open Book, a library card, a drop, the operating
+    /// system) is shown in the Design workspace. This runs where every open completes, including the open that
+    /// finishes on a later frame after a background read, so the author never opens a book and is left looking at
+    /// the Dashboard. Another workspace is not taken over.
+    pub(crate) fn leave_dashboard_for_opened_book(&mut self) {
+        if self.ui.standard.mode && self.ui.standard.workspace == crate::standard::Workspace::Dashboard && self.session.active().is_some() {
+            self.ui.standard.workspace = crate::standard::Workspace::Design;
+            self.ui.standard.library.focus = false;
+        }
     }
 
     /// The `warnings` of an import or export `result` about `file`: in the status line, and in an

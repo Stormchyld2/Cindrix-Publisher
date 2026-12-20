@@ -1,22 +1,23 @@
-# Cindrix Publisher: handoff (controlled stop, 2026-12-17)
+# Cindrix Publisher: handoff (2026-12-20)
 
-Branch `integration/stabilization`, never merged to `main`. Evidence labels as in GOVERNANCE section 5. Linux headless GUI harness only; nothing here was run on Windows.
+Branch `integration/stabilization` (with `main` merged in, so the 2026-12-20 owner-decisions record is present). Evidence labels as in GOVERNANCE section 5. All runs were on Linux (unit tests, engine tests, the headless GUI harness). Nothing was run on Windows.
 
-## State at stop
-- Verified (Linux): save/close/reopen in a fresh process restores the Assembly book record (`Document.book`, command `publication.book`, `crates/ui-egui/src/standard/book_record.rs`); Open Library opens the library page; New Book → Import → Assemble → Design → Publishing → real Publish click gives a PDF for master.md (125 pp) and master.docx (111 pp), 48/48 completion markers and 4/4 appendices in both PDFs, 30/30 tables in the md PDF, Preflight 0 errors.
-- Fixed this session: missing Word/code fonts mapped to bundled ones at assemble (`bundle_fallback_fonts`, publication.rs); PDF named from the book title; ASSETS.md entries for three theme backgrounds (the earlier "assets passed" was wrong).
-- Checks run on 30f48a7: 34 test binaries pass (engine, doc, render, idml, ui-egui, textimport); clippy -D warnings, `cargo xtask layers`, `cargo xtask assets` pass. After f34b581 only clippy and the publication tests were re-run.
+## State
+- Owner-reported defects re-checked against the code and run in the harness (details and evidence in `REGISTERS.md` section 6):
+  - Fixed this session: chapter recognition for manuscripts without heading styles (AS-004); Open Book / library card / drop leaving the author on the Dashboard when the file opens on a worker thread, which is how Windows opens files (DB-006); `.dcbook` opening into an Expert-only panel without saying so; DesignCraft wording in the Quit item, Expert Mode text and file-dialog filters (BR-1).
+  - Verified working, no change needed: import and Book Structure display, select, move up/down, remove, the centre preview (manuscript text before assembly, pages after), Assemble Book, Validate, Publishing preview and preflight, Open Library, library card open, Expert Mode to Standard Mode button (DB-004, MD-1, AS-002 to AS-007).
+- Not yet checked on Windows: everything above that depends on the native file dialog, OS drag-and-drop and background file reads. The DB-006 fix is covered by a unit test of the background-open path, not by a Windows run.
 
 ## Remaining, in order
-1. Persistence: manual edits, artwork, layers, callouts and revision baselines across reopen (untested); outstanding revision conflicts are not persisted (recompute via `publication.manuscript`).
-2. Dashboard: collections and metadata persisting across restarts, library listing and reopen of saved books (`standard/library.rs`, `dashboard.rs`).
-3. Design workspace through the Standard Mode GUI: theme assets tray, drag-drop artwork, Free Transform/Ctrl+T, layers, anchoring, wrap, tables/callouts, undo/redo, trays.
-4. Mode switching Standard/Expert (title-bar "Standard Mode" button unverified).
-5. Six starter themes on assembled books (only fantasy and sci-fi rendered); reopen persistence of the theme.
-6. Unsupported-content table (charts, Mermaid, images, comments, headers/footers, link targets); `textimport::word_losses` messages exist, untested against the masters.
-7. Branding: window/app icons still the old mark; master logo and icon files needed from Jay.
-8. Known: Tables preflight warns (39 md, 26 docx) and was not triaged; Publishing leaves the document "Unsaved changes"; TOC extent in the Contents page not verified; Linux used for all checks.
-9. Update REGISTERS.md section 6, AD-018-ACCEPTANCE.md, ASSESSMENT.md; run `cargo xtask wasm`/`parity`; wait for the Windows CI artifact; do not publish a release.
+1. AS-010: chapters of one file cannot be interleaved with chapters of another (`Structure::plan` refuses). Needs `publication.assemble` to accept parts (file plus chapter list).
+2. Design workspace through the Standard Mode GUI (DS-1): drag-and-drop artwork, Free Transform / Ctrl+T, layers, anchoring, wrap and reflow after a move, tables and callouts, undo/redo. Engine tests cover wrap, repagination and transforms; the GUI path was not re-run.
+3. Persistence across reopen: manual edits, artwork, layers, callouts, revision baselines. Outstanding revision conflicts are not persisted (recompute via `publication.manuscript`). A reopened book opens in Design; its Book Structure comes back from the book record when Assembly is opened.
+4. Dashboard: library card title is the file name, not the book title; collections and metadata across restarts.
+5. Six starter themes on assembled books (only fantasy and sci-fi rendered earlier); theme persistence across reopen.
+6. Unsupported-content table (charts, Mermaid, comments, headers/footers) against the master manuscripts.
+7. Branding: window and app icons are still the old mark; logo and icon files are needed from the owner (PD-010).
+8. Publishing leaves the document "Unsaved changes"; Tables preflight warnings untriaged; TOC extent not verified.
+9. Run `cargo xtask wasm` and `parity`; wait for the Windows CI artifact; do not publish a release.
 
 ## Harness
-`cargo build -p designcraft-ui-egui --examples`; script runner `target/debug/examples/ui_shot script.jsonl` with `VK_ICD_FILENAMES=/opt/lavapipe/lvp_icd.json DESIGNCRAFT_CONFIG_DIR=<dir> DESIGNCRAFT_NO_PREFS=1 UI_SHOT_PPP=1 UI_SHOT_SIZE=1600x900 DESIGNCRAFT_SYNC_RENDER=1`. Click lines use `{"method":"ui.click","params":{"x":..,"y":..}}`. Coordinates at 1600x900: Assemble (1481,157), Validate (1211,157), Design nav (880,76), Publishing nav (1030,76), Publish (1370,825), New Book card (230,380), Create (624,499). Harness scripts and evidence were in /home/claude/work (not in the repo).
+`cargo build -p designcraft-ui-egui --examples`, then `target/debug/examples/ui_shot script.jsonl` with `VK_ICD_FILENAMES=/opt/lavapipe/lvp_icd.json DESIGNCRAFT_CONFIG_DIR=<empty dir> DESIGNCRAFT_NO_PREFS=1 UI_SHOT_PPP=1 UI_SHOT_SIZE=1600x900 DESIGNCRAFT_SYNC_RENDER=1` (set all of them in the same shell command as the run; without them the window size and scale differ and clicks miss). Clicks are `{"method":"ui.click","params":{"x":..,"y":..}}`; commands are `{"method":"engine.execute","params":{"command":..,"params":{..}}}`. At 1600x900: nav Dashboard (580,76), Assembly (746,76), Design (880,76), Publishing (1030,76); Assembly buttons Validate (1211,157), Assemble Book (1481,157); structure Up (443,257), Down (483,257), Remove (523,257); Expert Mode's Standard Mode button (1229,24). Scripts are not kept in the repository.

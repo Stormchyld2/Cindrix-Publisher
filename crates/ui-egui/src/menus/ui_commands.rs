@@ -30,7 +30,7 @@ pub const UI_COMMANDS: &[(&str, &str, Option<&str>, &str)] = &[
     ("assembly.readAs", "Read File As", None, "{source: file name or index, whole: bool} — treat a manuscript file as a complete manuscript (its recognised chapters) or as one chapter"),
     ("assembly.validate", "Validate Book", None, "{} → {errors, warnings, notChecked, passed, findings: [{level, text}]} — checks the manuscript, the structure and, once assembled, the composed pages; what has no check is listed as not checked"),
     ("assembly.preview", "Preview Selected Chapter", None, "{} — shows the selected chapter in the central preview"),
-    ("app.expertMode", "Expert Mode", None, "{} — the complete DesignCraft layout, over the same document and history; remembered for the next launch"),
+    ("app.expertMode", "Expert Mode", None, "{} — the complete layout with every panel and tool, over the same document and history; remembered for the next launch"),
     ("app.openDialog", "Open…", Some("Cmd+O"), "{path?} — without a path, choose the file in a dialog"),
     ("app.openRecent", "Open Recent File", None, "{index} — file.openRecent, with an alert when the file can't be opened"),
     (
@@ -42,7 +42,7 @@ pub const UI_COMMANDS: &[(&str, &str, Option<&str>, &str)] = &[
     ("app.contactSheetDialog", "Place Contact Sheet…", None, "{} — place the images loaded in the place cursor on new pages"),
     ("app.saveDialog", "Save As…", Some("Cmd+Shift+S"), "{path?} — without a path, choose where in a dialog"),
     ("app.save", "Save", Some("Cmd+S"), "{}"),
-    ("app.quit", "Quit DesignCraft", Some("Cmd+Q"), "{} — close the window; each document with unsaved changes asks first"),
+    ("app.quit", "Quit Cindrix Publisher", Some("Cmd+Q"), "{} — close the window; each document with unsaved changes asks first"),
     ("app.saveCopyDialog", "Save a Copy…", Some("Cmd+Alt+S"), "{path?} — choose where to write a copy (the document stays as it is)"),
     ("app.loadSwatches", "Load Swatches…", None, "{path?} — pick a swatch exchange (.ase) file"),
     (
