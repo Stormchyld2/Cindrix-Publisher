@@ -27,7 +27,7 @@ Approved decisions are not reopened without new substantive evidence.
 | AD-015 | Printer-specific requirements are configurable profiles, never hardcoded. Production export must not silently omit manuscript content | s4 |
 | AD-016 | Windows CI, release builds, portable installation, reproducible dependency management, recovery and backups are in scope (resolves PD-008 in favour of Windows CI). Windows GUI checks that need the author's computer are recorded as specific tests and independent work continues | s6, s9 |
 | AD-017 | Anti-Hamster Protocol applies; every work package traces to a demonstrated deficiency or an approved product requirement | s8, s9 |
-| AD-018 | Standard Mode completeness (permanent, in AGENTS.md on main): a routine publishing task that needs Expert Mode is a Standard Mode deficiency, recorded with a reproducible acceptance test and not accepted as a workaround. It authorizes no deferred feature | AD-018-ACCEPTANCE.md |
+| AD-018 | Standard Mode completeness (permanent; [rule in AGENTS.md](../AGENTS.md#cindrix-publisher-standard-mode-completeness-ad-018); approved 2026-12-16): a routine publishing task that needs Expert Mode is a Standard Mode deficiency, recorded with a reproducible acceptance test and not accepted as a workaround. It authorizes no deferred feature | AD-018-ACCEPTANCE.md |
 | AD-019 | Column snapping is an optional placement convenience. Artwork may be any size and position: multi-column, half-page and full-page are placement choices, and preflight reports overlaps instead of the program preventing them | author message 2026-12-16 17:25 |
 | AD-020 | Manuscript revision never overwrites manual work silently: an edited chapter whose file also changed is reported as a conflict and left as it is; replacing it is an explicit, named, undoable step | author message 2026-12-16 17:25 |
 
@@ -53,7 +53,7 @@ one place: [`ROADMAP.md`](ROADMAP.md). This register does not repeat them.
 | Upstream | `https://github.com/storytold/designcraft` |
 | Imported baseline | `83795c59636076e88ea70eba75d8df3ded2487be` (upstream `main` on 2026-12-15; Cindrix `main` identical) |
 | Version at baseline | 0.22.0 |
-| Cindrix changes to date | None to application source. Added `cindrix/` (four documents). `CLAUDE.md` gains one line, `@cindrix/GOVERNANCE.md`, so agents load these rules; `AGENTS.md` (marked "do not edit this copy") is untouched |
+| Initial Cindrix governance changes | Added `cindrix/` (four documents). `CLAUDE.md` gains one line, `@cindrix/GOVERNANCE.md`, so agents load these rules. The managed upstream standards in `AGENTS.md` remain unchanged; the author-approved AD-018 rule was appended outside that block on 2026-12-16 |
 | Upstream remote in the working clone | Not configured (PD-006) |
 | Unmerged upstream proposals tracked | PR #4248 book TOC and reordering; #4005 TOC and index flowing onto more pages; #3739 book PDF options; #4010 book right-side pagination; #4013 PDF TOC links. All open at 2026-12-15, none adopted. #4005 was not taken: the Cindrix change (R2) reuses the engine's own `autoflow` and Smart Text Reflow trim, is about 150 lines and was written without reading the PR's code, so there is nothing to attribute; revisit if upstream merges #4005 and the two overlap |
 | Integration policy | No automatic merge. Adopt an upstream change only after it merges upstream, its benefit is shown against a registered finding, it is compatible with Cindrix changes and our tests pass |
